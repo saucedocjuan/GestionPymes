@@ -14,6 +14,19 @@ public interface IUnitOfWork
     IRepository<Usuario> Usuarios { get; }
     IRepository<EmpresaConfig> Empresa { get; }
     IRepository<Auditoria> Auditoria { get; }
+    IRepository<ComprobanteElectronico> ComprobantesFE { get; }
+    IRepository<Asiento> Asientos { get; }
+    IRepository<AplicacionCuenta> AplicacionesCuenta { get; }
+    IRepository<Caja> Cajas { get; }
+    IRepository<MovimientoCaja> MovimientosCaja { get; }
+    IRepository<ArqueoCaja> ArqueosCaja { get; }
+    IRepository<CuentaBancaria> CuentasBancarias { get; }
+    IRepository<Tarjeta> Tarjetas { get; }
+    IRepository<Deposito> Depositos { get; }
+    IRepository<Lote> Lotes { get; }
+    IRepository<Sucursal> Sucursales { get; }
+    IRepository<ConfiguracionBackup> ConfiguracionesBackup { get; }
+    IRepository<ReporteGuardado> ReportesGuardados { get; }
 
     /// <summary>Serializa operaciones de numeración. No-op en el almacenamiento local.</summary>
     void BloquearNumeracion(string clave);

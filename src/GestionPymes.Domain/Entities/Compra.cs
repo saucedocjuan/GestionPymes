@@ -13,6 +13,8 @@ public sealed class Compra : Entity
     public decimal Total { get; set; }
     public EstadoComprobante Estado { get; set; } = EstadoComprobante.Pendiente;
     public string Observaciones { get; set; } = string.Empty;
+    public DateTime? Vencimiento { get; set; }
+    public MedioPago MedioPago { get; set; } = MedioPago.Efectivo;
     public List<CompraItem> Items { get; set; } = new();
 }
 

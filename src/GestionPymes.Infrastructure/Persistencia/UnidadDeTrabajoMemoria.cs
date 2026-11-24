@@ -25,6 +25,19 @@ public sealed class UnidadDeTrabajoMemoria : IUnitOfWork
     private readonly MemoryRepository<Usuario> _usuarios = new();
     private readonly MemoryRepository<EmpresaConfig> _empresa = new();
     private readonly MemoryRepository<Auditoria> _auditoria = new();
+    private readonly MemoryRepository<ComprobanteElectronico> _comprobantesFE = new();
+    private readonly MemoryRepository<Asiento> _asientos = new();
+    private readonly MemoryRepository<AplicacionCuenta> _aplicacionesCuenta = new();
+    private readonly MemoryRepository<Caja> _cajas = new();
+    private readonly MemoryRepository<MovimientoCaja> _movimientosCaja = new();
+    private readonly MemoryRepository<ArqueoCaja> _arqueosCaja = new();
+    private readonly MemoryRepository<CuentaBancaria> _cuentasBancarias = new();
+    private readonly MemoryRepository<Tarjeta> _tarjetas = new();
+    private readonly MemoryRepository<Deposito> _depositos = new();
+    private readonly MemoryRepository<Lote> _lotes = new();
+    private readonly MemoryRepository<Sucursal> _sucursales = new();
+    private readonly MemoryRepository<ConfiguracionBackup> _configuracionesBackup = new();
+    private readonly MemoryRepository<ReporteGuardado> _reportesGuardados = new();
 
     public IRepository<Cliente> Clientes => _clientes;
     public IRepository<Proveedor> Proveedores => _proveedores;
@@ -36,6 +49,19 @@ public sealed class UnidadDeTrabajoMemoria : IUnitOfWork
     public IRepository<Usuario> Usuarios => _usuarios;
     public IRepository<EmpresaConfig> Empresa => _empresa;
     public IRepository<Auditoria> Auditoria => _auditoria;
+    public IRepository<ComprobanteElectronico> ComprobantesFE => _comprobantesFE;
+    public IRepository<Asiento> Asientos => _asientos;
+    public IRepository<AplicacionCuenta> AplicacionesCuenta => _aplicacionesCuenta;
+    public IRepository<Caja> Cajas => _cajas;
+    public IRepository<MovimientoCaja> MovimientosCaja => _movimientosCaja;
+    public IRepository<ArqueoCaja> ArqueosCaja => _arqueosCaja;
+    public IRepository<CuentaBancaria> CuentasBancarias => _cuentasBancarias;
+    public IRepository<Tarjeta> Tarjetas => _tarjetas;
+    public IRepository<Deposito> Depositos => _depositos;
+    public IRepository<Lote> Lotes => _lotes;
+    public IRepository<Sucursal> Sucursales => _sucursales;
+    public IRepository<ConfiguracionBackup> ConfiguracionesBackup => _configuracionesBackup;
+    public IRepository<ReporteGuardado> ReportesGuardados => _reportesGuardados;
 
     public string Archivo => _archivo;
 
@@ -65,7 +91,20 @@ public sealed class UnidadDeTrabajoMemoria : IUnitOfWork
                 MovimientosCuenta = _movimientosCuenta.Listar().ToList(),
                 Usuarios = _usuarios.Listar().ToList(),
                 Empresa = _empresa.Listar().ToList(),
-                Auditoria = _auditoria.Listar().ToList()
+                Auditoria = _auditoria.Listar().ToList(),
+                ComprobantesFE = _comprobantesFE.Listar().ToList(),
+                Asientos = _asientos.Listar().ToList(),
+                AplicacionesCuenta = _aplicacionesCuenta.Listar().ToList(),
+                Cajas = _cajas.Listar().ToList(),
+                MovimientosCaja = _movimientosCaja.Listar().ToList(),
+                ArqueosCaja = _arqueosCaja.Listar().ToList(),
+                CuentasBancarias = _cuentasBancarias.Listar().ToList(),
+                Tarjetas = _tarjetas.Listar().ToList(),
+                Depositos = _depositos.Listar().ToList(),
+                Lotes = _lotes.Listar().ToList(),
+                Sucursales = _sucursales.Listar().ToList(),
+                ConfiguracionesBackup = _configuracionesBackup.Listar().ToList(),
+                ReportesGuardados = _reportesGuardados.Listar().ToList()
             };
 
             string? directorio = Path.GetDirectoryName(_archivo);
@@ -93,8 +132,27 @@ public sealed class UnidadDeTrabajoMemoria : IUnitOfWork
                 _usuarios.Cargar(datos.Usuarios ?? new());
                 _empresa.Cargar(datos.Empresa ?? new());
                 _auditoria.Cargar(datos.Auditoria ?? new());
+                _comprobantesFE.Cargar(datos.ComprobantesFE ?? new());
+                _asientos.Cargar(datos.Asientos ?? new());
+                _aplicacionesCuenta.Cargar(datos.AplicacionesCuenta ?? new());
+                _cajas.Cargar(datos.Cajas ?? new());
+                _movimientosCaja.Cargar(datos.MovimientosCaja ?? new());
+                _arqueosCaja.Cargar(datos.ArqueosCaja ?? new());
+                _cuentasBancarias.Cargar(datos.CuentasBancarias ?? new());
+                _tarjetas.Cargar(datos.Tarjetas ?? new());
+                _depositos.Cargar(datos.Depositos ?? new());
+                _lotes.Cargar(datos.Lotes ?? new());
+                _sucursales.Cargar(datos.Sucursales ?? new());
+                _configuracionesBackup.Cargar(datos.ConfiguracionesBackup ?? new());
+                _reportesGuardados.Cargar(datos.ReportesGuardados ?? new());
             }
         }
+
+        if (!_depositos.Listar().Any())
+            _depositos.Agregar(new Deposito { Codigo = "PRINCIPAL", Nombre = "Depósito principal" });
+
+        if (!_cajas.Listar().Any())
+            _cajas.Agregar(new Caja { Nombre = "Caja principal" });
 
         if (!_empresa.Listar().Any())
             _empresa.Agregar(new EmpresaConfig());
@@ -130,5 +188,18 @@ public sealed class UnidadDeTrabajoMemoria : IUnitOfWork
         public List<Usuario> Usuarios { get; set; } = new();
         public List<EmpresaConfig> Empresa { get; set; } = new();
         public List<Auditoria> Auditoria { get; set; } = new();
+        public List<ComprobanteElectronico> ComprobantesFE { get; set; } = new();
+        public List<Asiento> Asientos { get; set; } = new();
+        public List<AplicacionCuenta> AplicacionesCuenta { get; set; } = new();
+        public List<Caja> Cajas { get; set; } = new();
+        public List<MovimientoCaja> MovimientosCaja { get; set; } = new();
+        public List<ArqueoCaja> ArqueosCaja { get; set; } = new();
+        public List<CuentaBancaria> CuentasBancarias { get; set; } = new();
+        public List<Tarjeta> Tarjetas { get; set; } = new();
+        public List<Deposito> Depositos { get; set; } = new();
+        public List<Lote> Lotes { get; set; } = new();
+        public List<Sucursal> Sucursales { get; set; } = new();
+        public List<ConfiguracionBackup> ConfiguracionesBackup { get; set; } = new();
+        public List<ReporteGuardado> ReportesGuardados { get; set; } = new();
     }
 }

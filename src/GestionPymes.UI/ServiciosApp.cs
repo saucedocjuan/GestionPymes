@@ -1,6 +1,9 @@
 using GestionPymes.Application.Abstractions;
 using GestionPymes.Application.Servicios;
+using GestionPymes.Domain.Entities;
 using GestionPymes.Domain.Repositories;
+using GestionPymes.Infrastructure.Backup;
+using GestionPymes.Infrastructure.Facturacion;
 
 namespace GestionPymes.UI;
 
@@ -21,8 +24,15 @@ public sealed class ServiciosApp
     public ReportesService Reportes { get; }
     public UsuarioService Usuarios { get; }
     public ConfiguracionService Configuracion { get; }
+    public FacturacionElectronicaService Electronica { get; }
+    public ContabilidadService Contabilidad { get; }
+    public TesoreriaService Tesoreria { get; }
+    public SincronizacionService Sincronizacion { get; }
+    public BackupService Backup { get; }
+    public ActualizadorService Actualizador { get; }
 
-    public ServiciosApp(IUnitOfWork uow, SesionActual sesion, IClock reloj, IPasswordHasher hasher)
+    public ServiciosApp(IUnitOfWork uow, SesionActual sesion, IClock reloj, IPasswordHasher hasher,
+        string? cadenaConexion = null)
     {
         UoW = uow;
         Sesion = sesion;
@@ -38,5 +48,34 @@ public sealed class ServiciosApp
         Reportes = new ReportesService(uow, sesion, reloj);
         Usuarios = new UsuarioService(uow, sesion, reloj, hasher);
         Configuracion = new ConfiguracionService(uow, sesion, reloj);
+
+        var simulado = new FacturadorSimulado();
+        var real = new AfipWsfeFacturador();
+        IFacturadorElectronico facturador = new FacturadorSegunConfiguracion(simulado, real);
+        Electronica = new FacturacionElectronicaService(uow, sesion, reloj, facturador);
+
+        Contabilidad = new ContabilidadService(uow, sesion, reloj);
+        Tesoreria = new TesoreriaService(uow, sesion, reloj);
+        Sincronizacion = new SincronizacionService(uow, sesion, reloj);
+
+        IRespaldador? respaldador = string.IsNullOrWhiteSpace(cadenaConexion)
+            ? null
+            : new RespaldadorPostgres(cadenaConexion);
+        Backup = new BackupService(uow, sesion, reloj, respaldador);
+        Actualizador = new ActualizadorService(uow, sesion, reloj);
+    }
+
+    /// <summary>El modo simulado es el único permitido hasta configurar certificado AFIP.</summary>
+    private sealed class FacturadorSegunConfiguracion(
+        IFacturadorElectronico simulado,
+        IFacturadorElectronico real) : IFacturadorElectronico
+    {
+        public Result Emitir(ComprobanteElectronico comprobante, EmpresaConfig empresa)
+        {
+            bool usarReal = empresa.ElectronicoActivo && !empresa.ElectronicoModoSimulado;
+            if (usarReal && string.IsNullOrWhiteSpace(empresa.CertificadoPath))
+                return Result.Fallo("El modo real requiere la ruta del certificado X.509 en Configuración.");
+            return (usarReal ? real : simulado).Emitir(comprobante, empresa);
+        }
     }
 }

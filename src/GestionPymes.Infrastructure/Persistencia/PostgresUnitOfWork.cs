@@ -85,7 +85,7 @@ public sealed class PostgresUnitOfWork : IUnitOfWork, IDisposable
 
         Facturas = new RepositorioSql<Factura>(_conexion, Tx, "facturas",
             new[] { "numero", "fecha", "cliente_id", "cliente_nombre", "subtotal", "descuento", "total_iva",
-                "total", "estado", "forma_pago", "observaciones" },
+                "total", "estado", "forma_pago", "observaciones", "vencimiento", "medio_pago", "electronico" },
             LeerFactura,
             EscribirFactura,
             SincronizarItemsFactura,
@@ -93,7 +93,7 @@ public sealed class PostgresUnitOfWork : IUnitOfWork, IDisposable
 
         Compras = new RepositorioSql<Compra>(_conexion, Tx, "compras",
             new[] { "numero", "fecha", "proveedor_id", "proveedor_nombre", "subtotal", "total_iva",
-                "total", "estado", "observaciones" },
+                "total", "estado", "observaciones", "vencimiento", "medio_pago" },
             LeerCompra,
             EscribirCompra,
             SincronizarItemsCompra,
@@ -101,13 +101,14 @@ public sealed class PostgresUnitOfWork : IUnitOfWork, IDisposable
 
         MovimientosStock = new RepositorioSql<MovimientoStock>(_conexion, Tx, "movimientos_stock",
             new[] { "producto_id", "fecha", "tipo", "cantidad", "stock_anterior", "stock_posterior",
-                "motivo", "documento", "usuario_id" },
+                "motivo", "documento", "usuario_id", "deposito_id", "lote_id" },
             l => new MovimientoStock
             {
                 Id = l.Entero("id"), ProductoId = l.Entero("producto_id"), Fecha = l.Fecha("fecha"),
                 Tipo = Enum.Parse<TipoMovimientoStock>(l.Texto("tipo")), Cantidad = l.Numero("cantidad"),
                 StockAnterior = l.Numero("stock_anterior"), StockPosterior = l.Numero("stock_posterior"),
-                Motivo = l.Texto("motivo"), Documento = l.Texto("documento"), UsuarioId = l.EnteroNulo("usuario_id")
+                Motivo = l.Texto("motivo"), Documento = l.Texto("documento"), UsuarioId = l.EnteroNulo("usuario_id"),
+                DepositoId = l.Entero("deposito_id"), LoteId = l.EnteroNulo("lote_id")
             },
             (c, e) =>
             {
@@ -120,18 +121,23 @@ public sealed class PostgresUnitOfWork : IUnitOfWork, IDisposable
                 c.Parameters.AddWithValue("@motivo", e.Motivo);
                 c.Parameters.AddWithValue("@documento", e.Documento);
                 c.Parameters.AddWithValue("@usuario_id", (object?)e.UsuarioId ?? DBNull.Value);
+                c.Parameters.AddWithValue("@deposito_id", e.DepositoId);
+                c.Parameters.AddWithValue("@lote_id", (object?)e.LoteId ?? DBNull.Value);
             });
 
         MovimientosCuenta = new RepositorioSql<MovimientoCuenta>(_conexion, Tx, "movimientos_cuenta",
             new[] { "tipo", "entidad_id", "fecha", "concepto", "debito", "credito", "saldo",
-                "forma_pago", "comprobante", "usuario_id" },
+                "forma_pago", "comprobante", "usuario_id", "tipo_comprobante", "comprobante_id",
+                "vencimiento", "medio_pago", "aplicado" },
             l => new MovimientoCuenta
             {
                 Id = l.Entero("id"), Tipo = Enum.Parse<TipoCuenta>(l.Texto("tipo")),
                 EntidadId = l.Entero("entidad_id"), Fecha = l.Fecha("fecha"), Concepto = l.Texto("concepto"),
                 Debito = l.Numero("debito"), Credito = l.Numero("credito"), Saldo = l.Numero("saldo"),
                 FormaPago = l.Texto("forma_pago"), Comprobante = l.Texto("comprobante"),
-                UsuarioId = l.EnteroNulo("usuario_id")
+                UsuarioId = l.EnteroNulo("usuario_id"), TipoComprobante = l.Texto("tipo_comprobante"),
+                ComprobanteId = l.EnteroNulo("comprobante_id"), Vencimiento = l.FechaNula("vencimiento"),
+                MedioPago = Enum.Parse<MedioPago>(l.Texto("medio_pago")), Aplicado = l.Numero("aplicado")
             },
             (c, e) =>
             {
@@ -145,6 +151,11 @@ public sealed class PostgresUnitOfWork : IUnitOfWork, IDisposable
                 c.Parameters.AddWithValue("@forma_pago", e.FormaPago);
                 c.Parameters.AddWithValue("@comprobante", e.Comprobante);
                 c.Parameters.AddWithValue("@usuario_id", (object?)e.UsuarioId ?? DBNull.Value);
+                c.Parameters.AddWithValue("@tipo_comprobante", e.TipoComprobante);
+                c.Parameters.AddWithValue("@comprobante_id", (object?)e.ComprobanteId ?? DBNull.Value);
+                c.Parameters.AddWithValue("@vencimiento", (object?)e.Vencimiento ?? DBNull.Value);
+                c.Parameters.AddWithValue("@medio_pago", e.MedioPago.ToString());
+                c.Parameters.AddWithValue("@aplicado", e.Aplicado);
             });
 
         Usuarios = new RepositorioSql<Usuario>(_conexion, Tx, "usuarios",
@@ -170,12 +181,21 @@ public sealed class PostgresUnitOfWork : IUnitOfWork, IDisposable
             });
 
         Empresa = new RepositorioSql<EmpresaConfig>(_conexion, Tx, "empresa_config",
-            new[] { "nombre", "cuit", "direccion", "telefono", "email", "simbolo_moneda", "alicuota_iva" },
+            new[] { "nombre", "cuit", "direccion", "telefono", "email", "simbolo_moneda", "alicuota_iva",
+                "punto_venta", "cuenta_ventas", "cuenta_compras", "cuenta_iva", "cuenta_caja",
+                "dias_vencimiento", "electronico_activo", "electronico_modo_simulado",
+                "certificado_path", "cuit_facturador" },
             l => new EmpresaConfig
             {
                 Id = l.Entero("id"), Nombre = l.Texto("nombre"), Cuit = l.Texto("cuit"),
                 Direccion = l.Texto("direccion"), Telefono = l.Texto("telefono"), Email = l.Texto("email"),
-                SimboloMoneda = l.Texto("simbolo_moneda"), AlicuotaIva = l.Numero("alicuota_iva")
+                SimboloMoneda = l.Texto("simbolo_moneda"), AlicuotaIva = l.Numero("alicuota_iva"),
+                PuntoVenta = l.Entero("punto_venta"), CuentaVentas = l.Texto("cuenta_ventas"),
+                CuentaCompras = l.Texto("cuenta_compras"), CuentaIva = l.Texto("cuenta_iva"),
+                CuentaCaja = l.Texto("cuenta_caja"), DiasVencimiento = l.Entero("dias_vencimiento"),
+                ElectronicoActivo = l.Booleano("electronico_activo"),
+                ElectronicoModoSimulado = l.Booleano("electronico_modo_simulado"),
+                CertificadoPath = l.Texto("certificado_path"), CuitFacturador = l.Texto("cuit_facturador")
             },
             (c, e) =>
             {
@@ -186,6 +206,16 @@ public sealed class PostgresUnitOfWork : IUnitOfWork, IDisposable
                 c.Parameters.AddWithValue("@email", e.Email);
                 c.Parameters.AddWithValue("@simbolo_moneda", e.SimboloMoneda);
                 c.Parameters.AddWithValue("@alicuota_iva", e.AlicuotaIva);
+                c.Parameters.AddWithValue("@punto_venta", e.PuntoVenta);
+                c.Parameters.AddWithValue("@cuenta_ventas", e.CuentaVentas);
+                c.Parameters.AddWithValue("@cuenta_compras", e.CuentaCompras);
+                c.Parameters.AddWithValue("@cuenta_iva", e.CuentaIva);
+                c.Parameters.AddWithValue("@cuenta_caja", e.CuentaCaja);
+                c.Parameters.AddWithValue("@dias_vencimiento", e.DiasVencimiento);
+                c.Parameters.AddWithValue("@electronico_activo", e.ElectronicoActivo);
+                c.Parameters.AddWithValue("@electronico_modo_simulado", e.ElectronicoModoSimulado);
+                c.Parameters.AddWithValue("@certificado_path", e.CertificadoPath);
+                c.Parameters.AddWithValue("@cuit_facturador", e.CuitFacturador);
             });
 
         Auditoria = new RepositorioSql<Auditoria>(_conexion, Tx, "auditoria",
@@ -208,6 +238,229 @@ public sealed class PostgresUnitOfWork : IUnitOfWork, IDisposable
                 c.Parameters.AddWithValue("@entidad_id", e.EntidadId);
                 c.Parameters.AddWithValue("@detalle", e.Detalle);
             });
+
+        ComprobantesFE = new RepositorioSql<ComprobanteElectronico>(_conexion, Tx, "comprobantes_fe",
+            new[] { "tipo", "factura_id", "comprobante_origen_id", "punto_venta", "numero", "fecha",
+                "documento_cliente", "cuit_cliente", "razon_social_cliente", "cuit_emisor", "importe", "total_iva",
+                "cae", "cae_fch_vto", "qr", "estado", "motivo", "request_json", "response_json" },
+            l => new ComprobanteElectronico
+            {
+                Id = l.Entero("id"), Tipo = Enum.Parse<TipoComprobanteFE>(l.Texto("tipo")),
+                FacturaId = l.EnteroNulo("factura_id"), ComprobanteOrigenId = l.EnteroNulo("comprobante_origen_id"),
+                PuntoVenta = l.Entero("punto_venta"), Numero = long.Parse(l.Texto("numero")), Fecha = l.Fecha("fecha"),
+                DocumentoCliente = l.Texto("documento_cliente"), CuitCliente = l.Texto("cuit_cliente"),
+                RazonSocialCliente = l.Texto("razon_social_cliente"), CuitEmisor = l.Texto("cuit_emisor"),
+                Importe = l.Numero("importe"),
+                TotalIva = l.Numero("total_iva"), CAE = l.TextoNulo("cae"), CAEFchVto = l.FechaNula("cae_fch_vto"),
+                QR = l.TextoNulo("qr"), Estado = Enum.Parse<EstadoElectronico>(l.Texto("estado")),
+                Motivo = l.Texto("motivo"), RequestJson = l.Texto("request_json"), ResponseJson = l.Texto("response_json")
+            },
+            (c, e) =>
+            {
+                c.Parameters.AddWithValue("@tipo", e.Tipo.ToString());
+                c.Parameters.AddWithValue("@factura_id", (object?)e.FacturaId ?? DBNull.Value);
+                c.Parameters.AddWithValue("@comprobante_origen_id", (object?)e.ComprobanteOrigenId ?? DBNull.Value);
+                c.Parameters.AddWithValue("@punto_venta", e.PuntoVenta);
+                c.Parameters.AddWithValue("@numero", e.Numero.ToString());
+                c.Parameters.AddWithValue("@fecha", e.Fecha);
+                c.Parameters.AddWithValue("@documento_cliente", e.DocumentoCliente);
+                c.Parameters.AddWithValue("@cuit_cliente", e.CuitCliente);
+                c.Parameters.AddWithValue("@razon_social_cliente", e.RazonSocialCliente);
+                c.Parameters.AddWithValue("@cuit_emisor", e.CuitEmisor);
+                c.Parameters.AddWithValue("@importe", e.Importe);
+                c.Parameters.AddWithValue("@total_iva", e.TotalIva);
+                c.Parameters.AddWithValue("@cae", (object?)e.CAE ?? DBNull.Value);
+                c.Parameters.AddWithValue("@cae_fch_vto", (object?)e.CAEFchVto ?? DBNull.Value);
+                c.Parameters.AddWithValue("@qr", (object?)e.QR ?? DBNull.Value);
+                c.Parameters.AddWithValue("@estado", e.Estado.ToString());
+                c.Parameters.AddWithValue("@motivo", e.Motivo);
+                c.Parameters.AddWithValue("@request_json", e.RequestJson);
+                c.Parameters.AddWithValue("@response_json", e.ResponseJson);
+            });
+
+        Asientos = new RepositorioSql<Asiento>(_conexion, Tx, "asientos",
+            new[] { "fecha", "numero", "concepto", "origen", "origen_id" },
+            LeerAsiento, EscribirAsiento, SincronizarItemsAsiento, CargarItemsAsiento);
+
+        AplicacionesCuenta = new RepositorioSql<AplicacionCuenta>(_conexion, Tx, "aplicaciones_cuenta",
+            new[] { "movimiento_id", "tipo_comprobante", "comprobante_id", "monto", "fecha" },
+            l => new AplicacionCuenta
+            {
+                Id = l.Entero("id"), MovimientoId = l.Entero("movimiento_id"),
+                TipoComprobante = l.Texto("tipo_comprobante"), ComprobanteId = l.Entero("comprobante_id"),
+                Monto = l.Numero("monto"), Fecha = l.Fecha("fecha")
+            },
+            (c, e) =>
+            {
+                c.Parameters.AddWithValue("@movimiento_id", e.MovimientoId);
+                c.Parameters.AddWithValue("@tipo_comprobante", e.TipoComprobante);
+                c.Parameters.AddWithValue("@comprobante_id", e.ComprobanteId);
+                c.Parameters.AddWithValue("@monto", e.Monto);
+                c.Parameters.AddWithValue("@fecha", e.Fecha);
+            });
+
+        Cajas = new RepositorioSql<Caja>(_conexion, Tx, "cajas",
+            new[] { "nombre", "saldo", "activo" },
+            l => new Caja { Id = l.Entero("id"), Nombre = l.Texto("nombre"), Saldo = l.Numero("saldo"), Activo = l.Booleano("activo") },
+            (c, e) =>
+            {
+                c.Parameters.AddWithValue("@nombre", e.Nombre);
+                c.Parameters.AddWithValue("@saldo", e.Saldo);
+                c.Parameters.AddWithValue("@activo", e.Activo);
+            });
+
+        MovimientosCaja = new RepositorioSql<MovimientoCaja>(_conexion, Tx, "movimientos_caja",
+            new[] { "caja_id", "fecha", "tipo", "monto", "medio", "concepto", "comprobante", "usuario_id" },
+            l => new MovimientoCaja
+            {
+                Id = l.Entero("id"), CajaId = l.Entero("caja_id"), Fecha = l.Fecha("fecha"),
+                Tipo = Enum.Parse<TipoMovimientoCaja>(l.Texto("tipo")), Monto = l.Numero("monto"),
+                Medio = Enum.Parse<MedioPago>(l.Texto("medio")), Concepto = l.Texto("concepto"),
+                Comprobante = l.Texto("comprobante"), UsuarioId = l.EnteroNulo("usuario_id")
+            },
+            (c, e) =>
+            {
+                c.Parameters.AddWithValue("@caja_id", e.CajaId);
+                c.Parameters.AddWithValue("@fecha", e.Fecha);
+                c.Parameters.AddWithValue("@tipo", e.Tipo.ToString());
+                c.Parameters.AddWithValue("@monto", e.Monto);
+                c.Parameters.AddWithValue("@medio", e.Medio.ToString());
+                c.Parameters.AddWithValue("@concepto", e.Concepto);
+                c.Parameters.AddWithValue("@comprobante", e.Comprobante);
+                c.Parameters.AddWithValue("@usuario_id", (object?)e.UsuarioId ?? DBNull.Value);
+            });
+
+        ArqueosCaja = new RepositorioSql<ArqueoCaja>(_conexion, Tx, "arqueos_caja",
+            new[] { "caja_id", "fecha", "saldo_sistema", "saldo_fisico", "diferencia", "observaciones", "usuario_id" },
+            l => new ArqueoCaja
+            {
+                Id = l.Entero("id"), CajaId = l.Entero("caja_id"), Fecha = l.Fecha("fecha"),
+                SaldoSistema = l.Numero("saldo_sistema"), SaldoFisico = l.Numero("saldo_fisico"),
+                Diferencia = l.Numero("diferencia"), Observaciones = l.Texto("observaciones"),
+                UsuarioId = l.EnteroNulo("usuario_id")
+            },
+            (c, e) =>
+            {
+                c.Parameters.AddWithValue("@caja_id", e.CajaId);
+                c.Parameters.AddWithValue("@fecha", e.Fecha);
+                c.Parameters.AddWithValue("@saldo_sistema", e.SaldoSistema);
+                c.Parameters.AddWithValue("@saldo_fisico", e.SaldoFisico);
+                c.Parameters.AddWithValue("@diferencia", e.Diferencia);
+                c.Parameters.AddWithValue("@observaciones", e.Observaciones);
+                c.Parameters.AddWithValue("@usuario_id", (object?)e.UsuarioId ?? DBNull.Value);
+            });
+
+        CuentasBancarias = new RepositorioSql<CuentaBancaria>(_conexion, Tx, "cuentas_bancarias",
+            new[] { "nombre", "banco", "numero", "saldo", "activo" },
+            l => new CuentaBancaria
+            {
+                Id = l.Entero("id"), Nombre = l.Texto("nombre"), Banco = l.Texto("banco"),
+                Numero = l.Texto("numero"), Saldo = l.Numero("saldo"), Activo = l.Booleano("activo")
+            },
+            (c, e) =>
+            {
+                c.Parameters.AddWithValue("@nombre", e.Nombre);
+                c.Parameters.AddWithValue("@banco", e.Banco);
+                c.Parameters.AddWithValue("@numero", e.Numero);
+                c.Parameters.AddWithValue("@saldo", e.Saldo);
+                c.Parameters.AddWithValue("@activo", e.Activo);
+            });
+
+        Tarjetas = new RepositorioSql<Tarjeta>(_conexion, Tx, "tarjetas",
+            new[] { "nombre", "marca", "medio", "saldo", "activo" },
+            l => new Tarjeta
+            {
+                Id = l.Entero("id"), Nombre = l.Texto("nombre"), Marca = l.Texto("marca"),
+                Medio = Enum.Parse<MedioPago>(l.Texto("medio")), Saldo = l.Numero("saldo"), Activo = l.Booleano("activo")
+            },
+            (c, e) =>
+            {
+                c.Parameters.AddWithValue("@nombre", e.Nombre);
+                c.Parameters.AddWithValue("@marca", e.Marca);
+                c.Parameters.AddWithValue("@medio", e.Medio.ToString());
+                c.Parameters.AddWithValue("@saldo", e.Saldo);
+                c.Parameters.AddWithValue("@activo", e.Activo);
+            });
+
+        Depositos = new RepositorioSql<Deposito>(_conexion, Tx, "depositos",
+            new[] { "codigo", "nombre", "activo" },
+            l => new Deposito
+            {
+                Id = l.Entero("id"), Codigo = l.Texto("codigo"), Nombre = l.Texto("nombre"), Activo = l.Booleano("activo")
+            },
+            (c, e) =>
+            {
+                c.Parameters.AddWithValue("@codigo", e.Codigo);
+                c.Parameters.AddWithValue("@nombre", e.Nombre);
+                c.Parameters.AddWithValue("@activo", e.Activo);
+            });
+
+        Lotes = new RepositorioSql<Lote>(_conexion, Tx, "lotes",
+            new[] { "producto_id", "deposito_id", "codigo", "vencimiento", "cantidad", "costo" },
+            l => new Lote
+            {
+                Id = l.Entero("id"), ProductoId = l.Entero("producto_id"), DepositoId = l.Entero("deposito_id"),
+                Codigo = l.Texto("codigo"), Vencimiento = l.FechaNula("vencimiento"),
+                Cantidad = l.Numero("cantidad"), Costo = l.Numero("costo")
+            },
+            (c, e) =>
+            {
+                c.Parameters.AddWithValue("@producto_id", e.ProductoId);
+                c.Parameters.AddWithValue("@deposito_id", e.DepositoId);
+                c.Parameters.AddWithValue("@codigo", e.Codigo);
+                c.Parameters.AddWithValue("@vencimiento", (object?)e.Vencimiento ?? DBNull.Value);
+                c.Parameters.AddWithValue("@cantidad", e.Cantidad);
+                c.Parameters.AddWithValue("@costo", e.Costo);
+            });
+
+        Sucursales = new RepositorioSql<Sucursal>(_conexion, Tx, "sucursales",
+            new[] { "codigo", "nombre", "activo", "ultima_sincronizacion" },
+            l => new Sucursal
+            {
+                Id = l.Entero("id"), Codigo = l.Texto("codigo"), Nombre = l.Texto("nombre"),
+                Activo = l.Booleano("activo"), UltimaSincronizacion = l.FechaNula("ultima_sincronizacion")
+            },
+            (c, e) =>
+            {
+                c.Parameters.AddWithValue("@codigo", e.Codigo);
+                c.Parameters.AddWithValue("@nombre", e.Nombre);
+                c.Parameters.AddWithValue("@activo", e.Activo);
+                c.Parameters.AddWithValue("@ultima_sincronizacion", (object?)e.UltimaSincronizacion ?? DBNull.Value);
+            });
+
+        ConfiguracionesBackup = new RepositorioSql<ConfiguracionBackup>(_conexion, Tx, "configuraciones_backup",
+            new[] { "activo", "frecuencia_horas", "destino", "retencion", "ultimo_backup", "ultimo_resultado" },
+            l => new ConfiguracionBackup
+            {
+                Id = l.Entero("id"), Activo = l.Booleano("activo"), FrecuenciaHoras = l.Entero("frecuencia_horas"),
+                Destino = l.Texto("destino"), Retencion = l.Entero("retencion"),
+                UltimoBackup = l.FechaNula("ultimo_backup"), UltimoResultado = l.TextoNulo("ultimo_resultado")
+            },
+            (c, e) =>
+            {
+                c.Parameters.AddWithValue("@activo", e.Activo);
+                c.Parameters.AddWithValue("@frecuencia_horas", e.FrecuenciaHoras);
+                c.Parameters.AddWithValue("@destino", e.Destino);
+                c.Parameters.AddWithValue("@retencion", e.Retencion);
+                c.Parameters.AddWithValue("@ultimo_backup", (object?)e.UltimoBackup ?? DBNull.Value);
+                c.Parameters.AddWithValue("@ultimo_resultado", (object?)e.UltimoResultado ?? DBNull.Value);
+            });
+
+        ReportesGuardados = new RepositorioSql<ReporteGuardado>(_conexion, Tx, "reportes_guardados",
+            new[] { "nombre", "modulo", "filtros_json", "usuario_id", "creado" },
+            l => new ReporteGuardado
+            {
+                Id = l.Entero("id"), Nombre = l.Texto("nombre"), Modulo = Enum.Parse<Modulo>(l.Texto("modulo")),
+                FiltrosJson = l.Texto("filtros_json"), UsuarioId = l.EnteroNulo("usuario_id"), Creado = l.Fecha("creado")
+            },
+            (c, e) =>
+            {
+                c.Parameters.AddWithValue("@nombre", e.Nombre);
+                c.Parameters.AddWithValue("@modulo", e.Modulo.ToString());
+                c.Parameters.AddWithValue("@filtros_json", e.FiltrosJson);
+                c.Parameters.AddWithValue("@usuario_id", (object?)e.UsuarioId ?? DBNull.Value);
+                c.Parameters.AddWithValue("@creado", e.Creado);
+            });
     }
 
     public IRepository<Cliente> Clientes { get; }
@@ -220,6 +473,19 @@ public sealed class PostgresUnitOfWork : IUnitOfWork, IDisposable
     public IRepository<Usuario> Usuarios { get; }
     public IRepository<EmpresaConfig> Empresa { get; }
     public IRepository<Auditoria> Auditoria { get; }
+    public IRepository<ComprobanteElectronico> ComprobantesFE { get; }
+    public IRepository<Asiento> Asientos { get; }
+    public IRepository<AplicacionCuenta> AplicacionesCuenta { get; }
+    public IRepository<Caja> Cajas { get; }
+    public IRepository<MovimientoCaja> MovimientosCaja { get; }
+    public IRepository<ArqueoCaja> ArqueosCaja { get; }
+    public IRepository<CuentaBancaria> CuentasBancarias { get; }
+    public IRepository<Tarjeta> Tarjetas { get; }
+    public IRepository<Deposito> Depositos { get; }
+    public IRepository<Lote> Lotes { get; }
+    public IRepository<Sucursal> Sucursales { get; }
+    public IRepository<ConfiguracionBackup> ConfiguracionesBackup { get; }
+    public IRepository<ReporteGuardado> ReportesGuardados { get; }
 
     public void BloquearNumeracion(string clave)
     {
@@ -259,7 +525,9 @@ public sealed class PostgresUnitOfWork : IUnitOfWork, IDisposable
             ClienteId = l.Entero("cliente_id"), ClienteNombre = l.Texto("cliente_nombre"),
             Subtotal = l.Numero("subtotal"), Descuento = l.Numero("descuento"), TotalIva = l.Numero("total_iva"),
             Total = l.Numero("total"), Estado = Enum.Parse<EstadoComprobante>(l.Texto("estado")),
-            FormaPago = l.Texto("forma_pago"), Observaciones = l.Texto("observaciones")
+            FormaPago = l.Texto("forma_pago"), Observaciones = l.Texto("observaciones"),
+            Vencimiento = l.FechaNula("vencimiento"), MedioPago = Enum.Parse<MedioPago>(l.Texto("medio_pago")),
+            Electronico = Enum.Parse<EstadoElectronico>(l.Texto("electronico"))
         };
         return factura;
     }
@@ -293,6 +561,9 @@ public sealed class PostgresUnitOfWork : IUnitOfWork, IDisposable
         c.Parameters.AddWithValue("@estado", e.Estado.ToString());
         c.Parameters.AddWithValue("@forma_pago", e.FormaPago);
         c.Parameters.AddWithValue("@observaciones", e.Observaciones);
+        c.Parameters.AddWithValue("@vencimiento", (object?)e.Vencimiento ?? DBNull.Value);
+        c.Parameters.AddWithValue("@medio_pago", e.MedioPago.ToString());
+        c.Parameters.AddWithValue("@electronico", e.Electronico.ToString());
     }
 
     private static void SincronizarItemsFactura(NpgsqlConnection c, NpgsqlTransaction t, Factura e)
@@ -330,7 +601,8 @@ public sealed class PostgresUnitOfWork : IUnitOfWork, IDisposable
             Id = l.Entero("id"), Numero = l.Texto("numero"), Fecha = l.Fecha("fecha"),
             ProveedorId = l.Entero("proveedor_id"), ProveedorNombre = l.Texto("proveedor_nombre"),
             Subtotal = l.Numero("subtotal"), TotalIva = l.Numero("total_iva"), Total = l.Numero("total"),
-            Estado = Enum.Parse<EstadoComprobante>(l.Texto("estado")), Observaciones = l.Texto("observaciones")
+            Estado = Enum.Parse<EstadoComprobante>(l.Texto("estado")), Observaciones = l.Texto("observaciones"),
+            Vencimiento = l.FechaNula("vencimiento"), MedioPago = Enum.Parse<MedioPago>(l.Texto("medio_pago"))
         };
         return compra;
     }
@@ -361,6 +633,8 @@ public sealed class PostgresUnitOfWork : IUnitOfWork, IDisposable
         c.Parameters.AddWithValue("@total", e.Total);
         c.Parameters.AddWithValue("@estado", e.Estado.ToString());
         c.Parameters.AddWithValue("@observaciones", e.Observaciones);
+        c.Parameters.AddWithValue("@vencimiento", (object?)e.Vencimiento ?? DBNull.Value);
+        c.Parameters.AddWithValue("@medio_pago", e.MedioPago.ToString());
     }
 
     private static void SincronizarItemsCompra(NpgsqlConnection c, NpgsqlTransaction t, Compra e)
@@ -383,6 +657,55 @@ public sealed class PostgresUnitOfWork : IUnitOfWork, IDisposable
             insertar.Parameters.AddWithValue("@cantidad", item.Cantidad);
             insertar.Parameters.AddWithValue("@precio_unitario", item.PrecioUnitario);
             insertar.Parameters.AddWithValue("@subtotal", item.Subtotal);
+            item.Id = Convert.ToInt32(insertar.ExecuteScalar());
+        }
+    }
+
+    private static Asiento LeerAsiento(NpgsqlDataReader l) => new()
+    {
+        Id = l.Entero("id"), Fecha = l.Fecha("fecha"), Numero = l.Texto("numero"),
+        Concepto = l.Texto("concepto"), Origen = l.Texto("origen"), OrigenId = l.Entero("origen_id")
+    };
+
+    private static void EscribirAsiento(NpgsqlCommand c, Asiento e)
+    {
+        c.Parameters.AddWithValue("@fecha", e.Fecha);
+        c.Parameters.AddWithValue("@numero", e.Numero);
+        c.Parameters.AddWithValue("@concepto", e.Concepto);
+        c.Parameters.AddWithValue("@origen", e.Origen);
+        c.Parameters.AddWithValue("@origen_id", e.OrigenId);
+    }
+
+    private static void CargarItemsAsiento(NpgsqlConnection c, NpgsqlTransaction t, Asiento asiento)
+    {
+        using var cmd = new NpgsqlCommand("SELECT * FROM public.asiento_items WHERE asiento_id=@id ORDER BY id", c, t);
+        cmd.Parameters.AddWithValue("@id", asiento.Id);
+        using var items = cmd.ExecuteReader();
+        while (items.Read())
+            asiento.Items.Add(new AsientoItem
+            {
+                Id = items.Entero("id"), AsientoId = asiento.Id, Cuenta = items.Texto("cuenta"),
+                Debito = items.Numero("debito"), Credito = items.Numero("credito")
+            });
+    }
+
+    private static void SincronizarItemsAsiento(NpgsqlConnection c, NpgsqlTransaction t, Asiento e)
+    {
+        using (var borrar = new NpgsqlCommand("DELETE FROM public.asiento_items WHERE asiento_id=@id", c, t))
+        {
+            borrar.Parameters.AddWithValue("@id", e.Id);
+            borrar.ExecuteNonQuery();
+        }
+        foreach (var item in e.Items)
+        {
+            item.AsientoId = e.Id;
+            using var insertar = new NpgsqlCommand(
+                "INSERT INTO public.asiento_items(asiento_id, cuenta, debito, credito) " +
+                "VALUES(@asiento_id,@cuenta,@debito,@credito) RETURNING id", c, t);
+            insertar.Parameters.AddWithValue("@asiento_id", e.Id);
+            insertar.Parameters.AddWithValue("@cuenta", item.Cuenta);
+            insertar.Parameters.AddWithValue("@debito", item.Debito);
+            insertar.Parameters.AddWithValue("@credito", item.Credito);
             item.Id = Convert.ToInt32(insertar.ExecuteScalar());
         }
     }

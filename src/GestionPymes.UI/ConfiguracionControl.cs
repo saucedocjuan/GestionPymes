@@ -10,18 +10,36 @@ public sealed class ConfiguracionControl : UserControl
 {
     private readonly ServiciosApp _app;
     private readonly Dictionary<string, TextBox> _campos = new();
+    private readonly CheckBox _electronicoActivo = new() { Text = "Facturación electrónica activa", Dock = DockStyle.Fill };
+    private readonly CheckBox _electronicoSimulado = new() { Text = "Modo simulado (CAE NO válido ante AFIP)", Dock = DockStyle.Fill };
 
     public ConfiguracionControl(ServiciosApp app)
     {
         _app = app;
         var titulo = new Label { Text = "Configuración de la empresa", Dock = DockStyle.Top, Height = 46, Font = new Font("Segoe UI", 16, FontStyle.Bold), ForeColor = Color.FromArgb(30, 64, 110), Padding = new Padding(8, 6, 0, 0) };
-        var tabla = new TableLayoutPanel { Dock = DockStyle.Top, Height = 300, ColumnCount = 2, RowCount = 7, Padding = new Padding(14) };
-        tabla.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 180));
-        tabla.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        for (int i = 0; i < 7; i++) tabla.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
+        string[] nombres =
+        {
+            "Nombre", "Cuit", "Direccion", "Telefono", "Email", "SimboloMoneda", "AlicuotaIva",
+            "PuntoVenta", "DiasVencimiento", "CuentaVentas", "CuentaCompras", "CuentaIva", "CuentaCaja",
+            "CertificadoPath", "CuitFacturador"
+        };
+        string[] etiquetas =
+        {
+            "Nombre", "CUIT", "Dirección", "Teléfono", "Email", "Símbolo monetario", "Alícuota IVA (%)",
+            "Punto de venta", "Días de vencimiento", "Cuenta Ventas", "Cuenta Compras", "Cuenta IVA", "Cuenta Caja",
+            "Certificado AFIP (.pfx)", "CUIT facturador"
+        };
 
-        string[] nombres = { "Nombre", "Cuit", "Direccion", "Telefono", "Email", "SimboloMoneda", "AlicuotaIva" };
-        string[] etiquetas = { "Nombre", "CUIT", "Dirección", "Teléfono", "Email", "Símbolo monetario", "Alícuota IVA (%)" };
+        var tabla = new TableLayoutPanel
+        {
+            Dock = DockStyle.Top, Height = 32 * (nombres.Length + 2) + 24,
+            ColumnCount = 2, RowCount = nombres.Length + 2, Padding = new Padding(14),
+            AutoScroll = true
+        };
+        tabla.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 210));
+        tabla.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        for (int i = 0; i < tabla.RowCount; i++) tabla.RowStyles.Add(new RowStyle(SizeType.Absolute, 32));
+
         var config = _app.Configuracion.Obtener();
         for (int i = 0; i < nombres.Length; i++)
         {
@@ -30,15 +48,22 @@ public sealed class ConfiguracionControl : UserControl
             _campos[nombres[i]] = caja;
             tabla.Controls.Add(caja, 1, i);
         }
+        _electronicoActivo.Checked = config.ElectronicoActivo;
+        _electronicoSimulado.Checked = config.ElectronicoModoSimulado;
+        tabla.Controls.Add(new Label { Text = "Electrónica", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, nombres.Length);
+        tabla.Controls.Add(_electronicoActivo, 1, nombres.Length);
+        tabla.Controls.Add(new Label { Text = "Modo", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, nombres.Length + 1);
+        tabla.Controls.Add(_electronicoSimulado, 1, nombres.Length + 1);
 
-        var guardar = new Button { Text = "Guardar", Width = 120, Height = 32, Location = new Point(200, 330), BackColor = Color.FromArgb(35, 90, 160), ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
+        int y = tabla.Height + 12;
+        var guardar = new Button { Text = "Guardar", Width = 120, Height = 32, Location = new Point(14, y), BackColor = Color.FromArgb(35, 90, 160), ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
         guardar.FlatAppearance.BorderSize = 0;
         guardar.Click += (_, _) => Guardar();
 
         var baseDatos = new Button
         {
             Text = "Configurar base de datos...", Width = 220, Height = 32,
-            Location = new Point(340, 330), FlatStyle = FlatStyle.Flat,
+            Location = new Point(150, y), FlatStyle = FlatStyle.Flat,
             ForeColor = Color.FromArgb(35, 90, 160)
         };
         baseDatos.FlatAppearance.BorderSize = 0;
@@ -47,7 +72,7 @@ public sealed class ConfiguracionControl : UserControl
         var respaldos = new Button
         {
             Text = "Respaldos y restauración...", Width = 220, Height = 32,
-            Location = new Point(340, 368), FlatStyle = FlatStyle.Flat,
+            Location = new Point(390, y), FlatStyle = FlatStyle.Flat,
             ForeColor = Color.FromArgb(35, 90, 160)
         };
         respaldos.FlatAppearance.BorderSize = 0;
@@ -56,11 +81,28 @@ public sealed class ConfiguracionControl : UserControl
             using var dialogo = new FormRespaldos();
             dialogo.ShowDialog();
         };
+
+        var backups = new Button
+        {
+            Text = "Backup programado...", Width = 220, Height = 32,
+            Location = new Point(630, y), FlatStyle = FlatStyle.Flat,
+            ForeColor = Color.FromArgb(35, 90, 160)
+        };
+        backups.FlatAppearance.BorderSize = 0;
+        backups.Click += (_, _) => ConfigurarBackup();
+
+        Controls.Add(backups);
         Controls.Add(respaldos);
         Controls.Add(baseDatos);
         Controls.Add(guardar);
         Controls.Add(tabla);
         Controls.Add(titulo);
+    }
+
+    private void ConfigurarBackup()
+    {
+        using var dialogo = new FormBackupProgramado(_app);
+        dialogo.ShowDialog();
     }
 
     private static void ConfigurarBase()
@@ -91,6 +133,16 @@ public sealed class ConfiguracionControl : UserControl
         config.Telefono = _campos["Telefono"].Text;
         config.Email = _campos["Email"].Text;
         config.SimboloMoneda = string.IsNullOrWhiteSpace(_campos["SimboloMoneda"].Text) ? "$" : _campos["SimboloMoneda"].Text;
+        config.PuntoVenta = int.TryParse(_campos["PuntoVenta"].Text, out int punto) && punto > 0 ? punto : 1;
+        config.DiasVencimiento = int.TryParse(_campos["DiasVencimiento"].Text, out int dias) && dias >= 0 ? dias : 30;
+        config.CuentaVentas = _campos["CuentaVentas"].Text.Trim();
+        config.CuentaCompras = _campos["CuentaCompras"].Text.Trim();
+        config.CuentaIva = _campos["CuentaIva"].Text.Trim();
+        config.CuentaCaja = _campos["CuentaCaja"].Text.Trim();
+        config.CertificadoPath = _campos["CertificadoPath"].Text.Trim();
+        config.CuitFacturador = _campos["CuitFacturador"].Text.Trim();
+        config.ElectronicoActivo = _electronicoActivo.Checked;
+        config.ElectronicoModoSimulado = _electronicoSimulado.Checked;
         if (!decimal.TryParse(_campos["AlicuotaIva"].Text, out decimal alicuota))
         {
             MessageBox.Show("La alícuota debe ser un número.", "Configuración", MessageBoxButtons.OK, MessageBoxIcon.Warning);

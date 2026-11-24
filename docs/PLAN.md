@@ -1,6 +1,6 @@
 # Plan de reconstrucción — estado real
 
-## Entregado
+## Entregado (v2)
 
 1. Proyecto nuevo `GestionPymes.slnx`: Domain, Application, Infrastructure, UI,
    Tests, Smoke y DB.Check. Sin código de la app anterior ni de SQLite.
@@ -18,17 +18,39 @@
 11. Smoke + QA E2E con interacción real de controles: alta → factura → cobro → anulación.
 12. Instalador portable (PowerShell), `.gitignore` y CI de GitHub Actions.
 
-## Pendencia honesta
+## Entregado (v3 — contrato en `docs/ARQUITECTURA_V3.md`)
 
-- Esquema, `IUnitOfWork`, checksum de migraciones, rollback, `pg_dump` y `pg_restore`
-  probados contra una instancia PostgreSQL real (14/14 checks).
-- No hay firma de código del ejecutable ni MSI; el instalador es portable.
-- La concurrencia multiusuario se implementó con locks de BD, pero no se hizo una
-  prueba de carga con varios clientes simultáneos.
-- CI compila y prueba en Windows; no prueba PostgreSQL porque el runner no incluye servidor.
+1. Facturación electrónica: comprobantes con CAE, QR AFIP, notas de crédito/débito,
+   proveedor simulado y proveedor AFIP WSFE real (requiere certificado).
+2. Contabilidad: asientos automáticos balanceados e idempotentes, libros IVA
+   Compras/Ventas exportables.
+3. Cuentas corrientes con imputación de cobros/pagos a comprobantes, vencimientos
+   y morosidad.
+4. Tesorería: cajas con arqueo, cuentas bancarias y tarjetas.
+5. Stock con depósitos y lotes; transferencias entre depósitos.
+6. API central para sincronización de sucursales con clave de API.
+7. Backup programado con verificación y retención; actualizador desde GitHub Releases.
+8. Reportes parametrizables guardados y KPIs reales (margen, morosidad, ticket promedio).
+9. Migración `002_v3.sql` versionada y con checksum; seed de depósito y caja principal.
+
+## Limitaciones honestas
+
+- El CAE del modo simulado **no es válido ante AFIP**. El modo real necesita certificado
+  X.509, CUIT habilitado y CryptoKey; no se incluye ninguno.
+- La sincronización multisucursal es por fecha con idempotencia por Id; no resuelve
+  conflictos de edición simultánea de la misma fila.
+- Los lotes no se descuentan automáticamente al facturar: el stock global sigue siendo
+  la fuente de verdad para ventas.
+- El auto-update descarga y extrae a una carpeta de preparación; reemplazar el EXE en
+  ejecución requiere reinicio o script externo.
+- No hay firma de código ni MSI; el instalador es portable.
+- No hay prueba de carga multiusuario; los locks de BD están implementados y verificados,
+  pero no sometidos a concurrencia real sostenida.
+- CI compila y prueba en Windows; no prueba PostgreSQL salvo el check manual/local.
 
 ## Decisiones
 
 - Una sola aplicación soportada. SQLite eliminado.
 - PostgreSQL elegido; la app no degrada a JSON cuando la BD está configurada.
-- Base al final por pedido, ampliada luego por "hagamos todo".
+- Las nuevas capacidades se agregan con migración nueva, nunca reescribiendo `001`.
+- Los permisos se comprueban en servicios, no sólo en la UI.

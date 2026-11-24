@@ -21,10 +21,38 @@ void Verificar(string nombre, bool condicion)
 try
 {
     var aplicadas = MigradorEsquema.Aplicar(cadena);
-    Verificar("Migración inicial disponible", aplicadas.Count <= 1);
+    Verificar("Migraciones iniciales disponibles", aplicadas.Count <= 2);
 
     aplicadas = MigradorEsquema.Aplicar(cadena);
     Verificar("Migraciones idempotentes", aplicadas.Count == 0);
+
+    using (var conexion = new NpgsqlConnection(cadena))
+    {
+        conexion.Open();
+        using var mile = new NpgsqlCommand(
+            "SELECT COUNT(*) FROM public.schema_migrations WHERE nombre='002_v3.sql'", conexion);
+        Verificar("Migración v3 registrada", Convert.ToInt32(mile.ExecuteScalar()) == 1);
+
+        using var tablas = new NpgsqlCommand(
+            "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='public' AND table_name=ANY(@nombres)", conexion);
+        tablas.Parameters.AddWithValue("@nombres", new[]
+        {
+            "comprobantes_fe", "asientos", "asiento_items", "aplicaciones_cuenta", "cajas",
+            "movimientos_caja", "arqueos_caja", "cuentas_bancarias", "tarjetas", "depositos",
+            "lotes", "sucursales", "configuraciones_backup", "reportes_guardados"
+        });
+        Verificar("Tablas v3 creadas", Convert.ToInt32(tablas.ExecuteScalar()) == 14);
+
+        using var columnas = new NpgsqlCommand(
+            "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='public' " +
+            "AND table_name='facturas' AND column_name=ANY(@nombres)", conexion);
+        columnas.Parameters.AddWithValue("@nombres", new[] { "vencimiento", "medio_pago", "electronico" });
+        Verificar("Columnas v3 en facturas", Convert.ToInt32(columnas.ExecuteScalar()) == 3);
+
+        using var semilla = new NpgsqlCommand(
+            "SELECT (SELECT COUNT(*) FROM public.depositos) + (SELECT COUNT(*) FROM public.cajas)", conexion);
+        Verificar("Seed de depósito y caja principal", Convert.ToInt32(semilla.ExecuteScalar()) >= 2);
+    }
 
     string checksumOriginal;
     using (var conexion = new NpgsqlConnection(cadena))

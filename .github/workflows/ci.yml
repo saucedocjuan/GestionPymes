@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [master, main]
   pull_request:
-    branches: [main]
+    branches: [master, main]
 
 jobs:
   build-test:
@@ -12,9 +12,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # global.json fija el SDK 10.0.404 (necesario para .slnx). La app y la API
+      # ejecutan sobre el runtime 8.0, así que se instalan ambos.
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 8.0.x
+          dotnet-version: |
+            10.0.x
+            8.0.x
 
       - name: Compilar
         run: dotnet build GestionPymes.slnx -c Release --nologo

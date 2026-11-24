@@ -1,3 +1,4 @@
+using System.Text.Json;
 using GestionPymes.Application.Abstractions;
 using GestionPymes.Domain;
 using GestionPymes.Domain.Entities;
@@ -57,4 +58,156 @@ public sealed class ReportesService : ServicioBase
     }
 
     public sealed record ClienteSaldo(int Id, string Nombre, decimal Saldo);
+
+    public sealed record Kpi(string Nombre, decimal Valor, string Detalle)
+    {
+        public Kpi() : this(string.Empty, 0m, string.Empty) { }
+    }
+
+    public sealed record VentaProducto(string Codigo, string Nombre, decimal Cantidad,
+        decimal Facturado, decimal Costo, decimal Margen)
+    {
+        public VentaProducto() : this(string.Empty, string.Empty, 0m, 0m, 0m, 0m) { }
+    }
+
+    public IReadOnlyList<Kpi> Kpis(DateTime desde, DateTime hasta)
+    {
+        var autorizacion = Autorizar(Modulo.Reportes, Accion.Leer);
+        if (!autorizacion || desde.Date > hasta.Date) return Array.Empty<Kpi>();
+
+        var facturas = UoW.Facturas.Listar().Where(f =>
+            f.Fecha >= desde.Date && f.Fecha < hasta.Date.AddDays(1) && f.Estado != EstadoComprobante.Anulada).ToList();
+        var compras = UoW.Compras.Listar().Where(c =>
+            c.Fecha >= desde.Date && c.Fecha < hasta.Date.AddDays(1) && c.Estado != EstadoComprobante.Anulada).ToList();
+        var movimientos = UoW.MovimientosCuenta.Listar().Where(m =>
+            m.Fecha >= desde.Date && m.Fecha < hasta.Date.AddDays(1)).ToList();
+        var productos = UoW.Productos.Listar().ToDictionary(p => p.Id, p => p);
+
+        decimal ventas = R2(facturas.Sum(f => f.Subtotal - f.Descuento));
+        decimal costo = 0m;
+        foreach (var item in facturas.SelectMany(f => f.Items))
+        {
+            if (item.ProductoId is int id && productos.TryGetValue(id, out var producto))
+                costo += item.Cantidad * producto.PrecioCompra;
+        }
+        decimal margen = R2(ventas - R2(costo));
+        int stockBajo = UoW.Productos.Listar().Count(p => p.Activo && p.Stock <= p.StockMinimo);
+        decimal ticket = facturas.Count == 0 ? 0m : R2(ventas / facturas.Count);
+
+        return new[]
+        {
+            new Kpi("Ventas netas", ventas, facturas.Count + " facturas"),
+            new Kpi("Margen bruto", margen, "Costo " + R2(costo).ToString("C2")),
+            new Kpi("Morosidad", MorosidadActual(), "Saldos pendientes y vencidos"),
+            new Kpi("Stock bajo", stockBajo, "Productos bajo el mínimo"),
+            new Kpi("Ticket promedio", ticket, "Ventas netas por factura"),
+            new Kpi("Compras", R2(compras.Sum(c => c.Total)), compras.Count + " compras"),
+            new Kpi("Cobros", R2(movimientos.Where(m => m.Tipo == TipoCuenta.Cliente).Sum(m => m.Credito)), "Cuentas de clientes"),
+            new Kpi("Pagos", R2(movimientos.Where(m => m.Tipo == TipoCuenta.Proveedor).Sum(m => m.Debito)), "Cuentas de proveedores")
+        };
+    }
+
+    public IReadOnlyList<VentaProducto> VentasPorProducto(DateTime desde, DateTime hasta)
+    {
+        var autorizacion = Autorizar(Modulo.Reportes, Accion.Leer);
+        if (!autorizacion || desde.Date > hasta.Date) return Array.Empty<VentaProducto>();
+
+        var productos = UoW.Productos.Listar().ToDictionary(p => p.Id, p => p);
+        var items = UoW.Facturas.Listar()
+            .Where(f => f.Fecha >= desde.Date && f.Fecha < hasta.Date.AddDays(1) && f.Estado != EstadoComprobante.Anulada)
+            .SelectMany(f => f.Items)
+            .ToList();
+
+        return items.GroupBy(i => i.ProductoId ?? 0)
+            .Select(g =>
+            {
+                var producto = g.Key != 0 && productos.TryGetValue(g.Key, out var p) ? p : null;
+                var primero = g.First();
+                decimal cantidad = R2(g.Sum(i => i.Cantidad));
+                decimal facturado = R2(g.Sum(i => i.Subtotal));
+                decimal costo = R2(g.Sum(i => i.ProductoId is int id && productos.TryGetValue(id, out var prod)
+                    ? i.Cantidad * prod.PrecioCompra : 0m));
+                return new VentaProducto(
+                    producto?.Codigo ?? primero.Codigo,
+                    producto?.Nombre ?? primero.Descripcion,
+                    cantidad, facturado, costo, R2(facturado - costo));
+            })
+            .OrderByDescending(v => v.Facturado).ToList();
+    }
+
+    public Result GuardarReporte(string nombre, Modulo modulo, string filtrosJson)
+    {
+        var autorizacion = Autorizar(Modulo.Reportes, Accion.Crear);
+        if (!autorizacion) return autorizacion;
+
+        nombre = (nombre ?? string.Empty).Trim();
+        if (nombre.Length == 0) return Result.Fallo("El nombre del reporte es obligatorio.");
+
+        filtrosJson = string.IsNullOrWhiteSpace(filtrosJson) ? "{}" : filtrosJson.Trim();
+        try
+        {
+            using var documento = JsonDocument.Parse(filtrosJson);
+            if (documento.RootElement.ValueKind is not (JsonValueKind.Object or JsonValueKind.Array))
+                return Result.Fallo("Los filtros deben ser un objeto JSON.");
+        }
+        catch (JsonException)
+        {
+            return Result.Fallo("Los filtros deben ser un JSON válido.");
+        }
+
+        var reporte = new ReporteGuardado
+        {
+            Nombre = nombre,
+            Modulo = modulo,
+            FiltrosJson = filtrosJson,
+            UsuarioId = UsuarioId,
+            Creado = Reloj.Hoy
+        };
+        try
+        {
+            UoW.ReportesGuardados.Agregar(reporte);
+            Auditar(Modulo.Reportes, Accion.Crear, "ReporteGuardado", reporte.Id, nombre + " · " + modulo);
+            UoW.GuardarCambios();
+            return Result.Ok();
+        }
+        catch (InvalidOperationException ex)
+        {
+            UoW.DescartarCambios();
+            return Result.Fallo(ex.Message);
+        }
+    }
+
+    public IReadOnlyList<ReporteGuardado> ReportesGuardados()
+    {
+        var autorizacion = Autorizar(Modulo.Reportes, Accion.Leer);
+        if (!autorizacion) return Array.Empty<ReporteGuardado>();
+        return UoW.ReportesGuardados.Listar().OrderByDescending(r => r.Creado).ThenByDescending(r => r.Id).ToList();
+    }
+
+    /// <summary>Saldos de clientes a favor nuestro y de proveedores en contra, sin vencimiento futuro.</summary>
+    private decimal MorosidadActual()
+    {
+        DateTime hoy = Reloj.Hoy;
+        var movimientos = UoW.MovimientosCuenta.Listar();
+        decimal total = 0m;
+
+        foreach (var cliente in UoW.Clientes.Listar())
+        {
+            decimal saldo = MovimientosHelper.Saldo(UoW, TipoCuenta.Cliente, cliente.Id);
+            if (saldo > 0m && !VenceDespues(movimientos, TipoCuenta.Cliente, cliente.Id, hoy))
+                total += saldo;
+        }
+        foreach (var proveedor in UoW.Proveedores.Listar())
+        {
+            decimal saldo = MovimientosHelper.Saldo(UoW, TipoCuenta.Proveedor, proveedor.Id);
+            if (saldo < 0m && !VenceDespues(movimientos, TipoCuenta.Proveedor, proveedor.Id, hoy))
+                total += -saldo;
+        }
+        return R2(total);
+    }
+
+    private static bool VenceDespues(IReadOnlyList<MovimientoCuenta> movimientos, TipoCuenta tipo,
+        int entidadId, DateTime hoy) =>
+        movimientos.Any(m => m.Tipo == tipo && m.EntidadId == entidadId
+            && m.Vencimiento.HasValue && m.Vencimiento.Value.Date > hoy.Date);
 }

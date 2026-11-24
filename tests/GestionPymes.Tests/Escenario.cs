@@ -3,6 +3,7 @@ using GestionPymes.Application.Abstractions;
 using GestionPymes.Application.Servicios;
 using GestionPymes.Domain;
 using GestionPymes.Domain.Entities;
+using GestionPymes.Infrastructure.Facturacion;
 using GestionPymes.Infrastructure.Persistencia;
 using GestionPymes.Infrastructure.Seguridad;
 
@@ -31,6 +32,10 @@ internal sealed class Escenario : IDisposable
     public ReportesService Reportes { get; }
     public UsuarioService Usuarios { get; }
     public AuthService Auth { get; }
+    public FacturacionElectronicaService Electronica { get; }
+    public ContabilidadService Contabilidad { get; }
+    public TesoreriaService Tesoreria { get; }
+    public BackupService Backup { get; }
 
     public Escenario()
     {
@@ -46,6 +51,10 @@ internal sealed class Escenario : IDisposable
         Reportes = new ReportesService(UoW, Sesion, Reloj);
         Usuarios = new UsuarioService(UoW, Sesion, Reloj, Hasher);
         Auth = new AuthService(UoW, Sesion, Reloj, Hasher, Sesion);
+        Electronica = new FacturacionElectronicaService(UoW, Sesion, Reloj, new FacturadorSimulado());
+        Contabilidad = new ContabilidadService(UoW, Sesion, Reloj);
+        Tesoreria = new TesoreriaService(UoW, Sesion, Reloj);
+        Backup = new BackupService(UoW, Sesion, Reloj);
         Iniciar(Rol.Administrador);
     }
 

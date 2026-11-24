@@ -42,6 +42,46 @@ detiene para evitar divergencias entre equipos.
 confirmación explícita y reemplaza todos los datos. Cierre la aplicación antes
 de restaurar desde otro equipo.
 
+## Facturación electrónica (Argentina)
+
+En *Configuración* se definen punto de venta, CUIT facturador y la ruta al
+certificado `.pfx`. Por defecto el sistema queda en **modo simulado**: genera
+un CAE con prefijo `SIM` y el QR con el formato de AFIP, pero **no es un
+comprobante válido**. Para emitir comprobantes reales:
+
+1. Obtener un certificado X.509 (CryptoKey) con WSFE habilitado para el CUIT.
+2. Desactivar *Modo simulado* y activar *Facturación electrónica*.
+3. Definir la variable de entorno `GESTIONPYMES_AFIP_PIN` con el PIN del
+   certificado (no se guarda en la base ni en el config).
+4. Reiniciar y emitir desde *Fact. electrónica*. Si falta el certificado o AFIP
+   rechaza la solicitud, se muestra el error del organismo y no se inventa un CAE.
+
+El módulo de *Contabilidad* genera asientos balanceados y exporta los libros IVA
+Compras/Ventas a CSV para el contador. No reemplaza la presentación de DDJJ.
+
+## Sucursales (API central)
+
+La API `GestionPymes.Api` expone `/api/sync/pull` y `/api/sync/push` en el
+puerto 5080. Requiere:
+
+```powershell
+$env:GESTIONPYMES_DB='Host=...;Database=gestionpymes;Username=...;Password=...'
+$env:GESTIONPYMES_API_KEY='clave-larga-y-aleatoria'
+dotnet run --project src/GestionPymes.Api -c Release
+```
+
+Cada sucursal carga URL, clave y su código en *Sucursales*. La sincronización
+es por fecha e idempotente por Id; **no resuelve conflictos** si dos equipos
+editan la misma fila al mismo tiempo.
+
+## Backup programado y actualizaciones
+
+*Configuración* → *Backup programado...* permite activar copias automáticas
+cada 1–720 horas, con verificación mediante `pg_restore --list` y retención.
+El menú *Sistema* → *Buscar actualizaciones* consulta GitHub Releases y descarga
+el artefacto a `%AppData%\GestionPymes\actualizaciones`; el reemplazo del EXE en
+uso requiere reiniciar la aplicación.
+
 ## Verificación
 
 ```powershell

@@ -92,6 +92,8 @@ internal sealed class RepositorioSql<T> : IRepository<T> where T : Entity, new()
 internal static class Columnas
 {
     public static string Texto(this NpgsqlDataReader lector, string nombre) => lector[nombre] as string ?? string.Empty;
+    public static string? TextoNulo(this NpgsqlDataReader lector, string nombre) =>
+        lector[nombre] is DBNull ? null : lector[nombre] as string;
     public static decimal Numero(this NpgsqlDataReader lector, string nombre) => Convert.ToDecimal(lector[nombre]);
     public static int Entero(this NpgsqlDataReader lector, string nombre) => Convert.ToInt32(lector[nombre]);
     public static bool Booleano(this NpgsqlDataReader lector, string nombre) => Convert.ToBoolean(lector[nombre]);

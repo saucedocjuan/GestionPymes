@@ -40,7 +40,11 @@ public enum Modulo
     Cuentas,
     Reportes,
     Usuarios,
-    Configuracion
+    Configuracion,
+    Contabilidad,
+    Tesoreria,
+    Sucursales,
+    Actualizaciones
 }
 
 public enum Accion
@@ -49,4 +53,39 @@ public enum Accion
     Crear,
     Editar,
     Eliminar
+}
+
+public enum TipoComprobanteFE
+{
+    Factura,
+    NotaCredito,
+    NotaDebito
+}
+
+public enum EstadoElectronico
+{
+    NoRequerido,
+    Pendiente,
+    Aprobado,
+    Rechazado
+}
+
+public enum MedioPago
+{
+    Efectivo,
+    Transferencia,
+    TarjetaCredito,
+    TarjetaDebito,
+    Cheque,
+    MercadoPago,
+    Otro
+}
+
+public enum TipoMovimientoCaja
+{
+    Apertura,
+    Ingreso,
+    Egreso,
+    Arqueo,
+    Cierre
 }

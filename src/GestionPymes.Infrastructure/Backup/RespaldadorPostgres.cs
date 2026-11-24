@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using GestionPymes.Application.Abstractions;
 using Npgsql;
 
 namespace GestionPymes.Infrastructure.Backup;
@@ -7,7 +8,7 @@ namespace GestionPymes.Infrastructure.Backup;
 /// Respaldos y restauraciones con las herramientas oficiales de PostgreSQL.
 /// NO implementa dump propio: un dump casero no es restaurable con garantías.
 /// </summary>
-public sealed class RespaldadorPostgres(string cadenaConexion, string? directorioBinarios = null)
+public sealed class RespaldadorPostgres(string cadenaConexion, string? directorioBinarios = null) : IRespaldador
 {
     private readonly NpgsqlConnectionStringBuilder _cadena = new(cadenaConexion);
     private readonly string _bin = directorioBinarios ?? EncontrarBinarios();
@@ -35,6 +36,13 @@ public sealed class RespaldadorPostgres(string cadenaConexion, string? directori
         if (!File.Exists(archivo) || new FileInfo(archivo).Length == 0)
             throw new InvalidOperationException("pg_dump terminó pero no generó un archivo válido.");
         return archivo;
+    }
+
+    /// <summary>Verifica que el dump sea legible usando la herramienta oficial.</summary>
+    public void Verificar(string archivo)
+    {
+        if (!File.Exists(archivo)) throw new FileNotFoundException("No se encontró el respaldo.", archivo);
+        Ejecutar("pg_restore", new[] { "--list", archivo }, 60);
     }
 
     /// <summary>Restaura un backup. ADVERTENCIA: reemplaza los datos actuales.</summary>

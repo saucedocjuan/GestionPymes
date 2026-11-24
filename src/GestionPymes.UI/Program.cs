@@ -61,7 +61,7 @@ internal static class Program
         IClock reloj = new RelojSistema();
         IPasswordHasher hasher = new PasswordHasher();
         var sesion = new SesionActual();
-        var servicios = new ServiciosApp(uow, sesion, reloj, hasher);
+        var servicios = new ServiciosApp(uow, sesion, reloj, hasher, cadena);
 
         System.Windows.Forms.Application.Run(new FormLogin(servicios));
     }

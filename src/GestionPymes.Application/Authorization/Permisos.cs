@@ -18,7 +18,11 @@ public static class Permisos
             [Modulo.Cuentas] = new[] { Accion.Leer, Accion.Crear, Accion.Editar },
             [Modulo.Productos] = new[] { Accion.Leer },
             [Modulo.Inicio] = new[] { Accion.Leer },
-            [Modulo.Reportes] = new[] { Accion.Leer }
+            [Modulo.Reportes] = new[] { Accion.Leer },
+            [Modulo.Contabilidad] = new[] { Accion.Leer },
+            [Modulo.Tesoreria] = new[] { Accion.Leer, Accion.Crear },
+            [Modulo.Sucursales] = new[] { Accion.Leer },
+            [Modulo.Actualizaciones] = new[] { Accion.Leer }
         },
         [Rol.Almacenero] = new()
         {
@@ -27,7 +31,11 @@ public static class Permisos
             [Modulo.Proveedores] = new[] { Accion.Leer, Accion.Crear, Accion.Editar },
             [Modulo.Compras] = new[] { Accion.Leer, Accion.Crear, Accion.Editar },
             [Modulo.Inicio] = new[] { Accion.Leer },
-            [Modulo.Reportes] = new[] { Accion.Leer }
+            [Modulo.Reportes] = new[] { Accion.Leer },
+            [Modulo.Contabilidad] = new[] { Accion.Leer },
+            [Modulo.Tesoreria] = new[] { Accion.Leer },
+            [Modulo.Sucursales] = new[] { Accion.Leer },
+            [Modulo.Actualizaciones] = new[] { Accion.Leer }
         },
         [Rol.Consulta] = Enum.GetValues<Modulo>().ToDictionary(m => m, _ => new[] { Accion.Leer })
     };

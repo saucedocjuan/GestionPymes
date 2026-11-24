@@ -1,6 +1,7 @@
 using System.Drawing;
 using System.Windows.Forms;
 using GestionPymes.Application.Authorization;
+using GestionPymes.Application.Servicios;
 using GestionPymes.Domain;
 using GestionPymes.Domain.Entities;
 
@@ -14,6 +15,7 @@ public sealed class FormPrincipal : Form
     private readonly ToolStripStatusLabel _etiquetaUsuario = new();
     private readonly ToolStripStatusLabel _etiquetaEmpresa = new();
     private UserControl? _actual;
+    private readonly System.Windows.Forms.Timer _temporizadorBackup = new() { Interval = 60_000 };
 
     public FormPrincipal(ServiciosApp app)
     {
@@ -40,6 +42,57 @@ public sealed class FormPrincipal : Form
         menu.Items.Add(new ToolStripSeparator());
         AgregarMenu(menu, "Usuarios", Modulo.Usuarios, () => new UsuariosControl(_app));
         AgregarMenu(menu, "Configuración", Modulo.Configuracion, () => new ConfiguracionControl(_app));
+        menu.Items.Add(new ToolStripSeparator());
+        AgregarMenu(menu, "Fact. electrónica", Modulo.Facturacion, () => new ElectronicaControl(_app));
+        AgregarMenu(menu, "Contabilidad", Modulo.Contabilidad, () => new ContabilidadControl(_app));
+        AgregarMenu(menu, "Tesorería", Modulo.Tesoreria, () => new TesoreriaControl(_app));
+        AgregarMenu(menu, "Sucursales", Modulo.Sucursales, () => new SucursalesControl(_app));
+        AgregarMenu(menu, "Reportes avanzados", Modulo.Reportes, () => new ReportesAvanzadosControl(_app));
+
+        var sistema = new ToolStripMenuItem("Sistema");
+        var respaldar = new ToolStripMenuItem("Respaldar ahora");
+        respaldar.Click += (_, _) =>
+        {
+            if (!Permisos.Puede(_app.Sesion.Rol, Modulo.Actualizaciones, Accion.Crear))
+            {
+                MessageBox.Show("Su rol no puede crear respaldos.", "Acceso denegado", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+            var resultado = _app.Backup.Ejecutar();
+            MessageBox.Show(resultado.Exito ? "Respaldo creado y verificado." : resultado.Error,
+                "Respaldos", MessageBoxButtons.OK, resultado.Exito ? MessageBoxIcon.Information : MessageBoxIcon.Error);
+        };
+        var actualizar = new ToolStripMenuItem("Buscar actualizaciones");
+        actualizar.Click += async (_, _) =>
+        {
+            if (!Permisos.Puede(_app.Sesion.Rol, Modulo.Actualizaciones, Accion.Editar))
+            {
+                MessageBox.Show("Su rol no puede instalar actualizaciones.", "Acceso denegado", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+            var disponible = await _app.Actualizador.VersionDisponible("saucedocjuan/GestionPymes");
+            var actual = ActualizadorService.VersionActual();
+            if (disponible == null)
+            {
+                MessageBox.Show("No se pudo consultar GitHub o no hay releases publicados.", "Actualizaciones",
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            if (actual != null && disponible <= new Version(actual.Major, actual.Minor, actual.Build))
+            {
+                MessageBox.Show($"Ya tiene la versión {actual}.", "Actualizaciones", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            string destino = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                "GestionPymes", "actualizaciones");
+            var resultado = await _app.Actualizador.Descargar("saucedocjuan/GestionPymes", destino);
+            MessageBox.Show(resultado.Exito
+                ? $"Versión {disponible} descargada en {destino}. Reinicie la aplicación para aplicarla."
+                : resultado.Error, "Actualizaciones", MessageBoxButtons.OK,
+                resultado.Exito ? MessageBoxIcon.Information : MessageBoxIcon.Error);
+        };
+        sistema.DropDownItems.AddRange(new ToolStripItem[] { respaldar, actualizar });
+        menu.Items.Add(sistema);
 
         var seguridad = new ToolStripMenuItem("Seguridad");
         var cambiarClave = new ToolStripMenuItem("Cambiar contraseña");
@@ -77,7 +130,22 @@ public sealed class FormPrincipal : Form
             ? $"  {_app.Sesion.Nombre} · {_app.Sesion.Rol}" : "  Sin sesión";
 
         Abrir(new DashboardControl(_app));
-        FormClosing += (_, _) => _app.UoW.GuardarCambios();
+
+        _temporizadorBackup.Tick += (_, _) =>
+        {
+            if (!_app.Backup.DebeEjecutarAhora(_app.Reloj.Ahora)) return;
+            var resultado = _app.Backup.Ejecutar();
+            _etiquetaEmpresa.Text = resultado.Exito
+                ? "Respaldo automático OK   "
+                : "Respaldo automático falló: " + resultado.Error;
+        };
+        _temporizadorBackup.Start();
+        FormClosing += (_, _) =>
+        {
+            _temporizadorBackup.Stop();
+            _temporizadorBackup.Dispose();
+            _app.UoW.GuardarCambios();
+        };
     }
 
     private void AgregarMenu(MenuStrip menu, string texto, Modulo modulo, Func<UserControl> fabrica)

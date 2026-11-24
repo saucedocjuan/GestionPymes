@@ -59,6 +59,12 @@ try
         Probar("ReportesControl", () => new ReportesControl(app));
         Probar("UsuariosControl", () => new UsuariosControl(app));
         Probar("ConfiguracionControl", () => new ConfiguracionControl(app));
+        Probar("ElectronicaControl", () => new ElectronicaControl(app));
+        Probar("ContabilidadControl", () => new ContabilidadControl(app));
+        Probar("TesoreriaControl", () => new TesoreriaControl(app));
+        Probar("SucursalesControl", () => new SucursalesControl(app));
+        Probar("ReportesAvanzadosControl", () => new ReportesAvanzadosControl(app));
+        Probar("FormBackupProgramado", () => new FormBackupProgramado(app));
         Probar("FacturaEditor", () => new FacturaEditor(app));
         Probar("CompraEditor", () => new CompraEditor(app));
         Probar("FormPrincipal", () => new FormPrincipal(app));

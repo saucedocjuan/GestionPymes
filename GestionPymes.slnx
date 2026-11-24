@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/GestionPymes.Api/GestionPymes.Api.csproj" />
     <Project Path="src/GestionPymes.Application/GestionPymes.Application.csproj" />
     <Project Path="src/GestionPymes.Domain/GestionPymes.Domain.csproj" />
     <Project Path="src/GestionPymes.Infrastructure/GestionPymes.Infrastructure.csproj" />

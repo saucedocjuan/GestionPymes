@@ -11,4 +11,14 @@ public sealed class EmpresaConfig : Entity
     public string Email { get; set; } = string.Empty;
     public string SimboloMoneda { get; set; } = "$";
     public decimal AlicuotaIva { get; set; } = 21m;
+    public int PuntoVenta { get; set; } = 1;
+    public string CuentaVentas { get; set; } = "Ventas";
+    public string CuentaCompras { get; set; } = "Compras";
+    public string CuentaIva { get; set; } = "IVA Fiscal";
+    public string CuentaCaja { get; set; } = "Caja";
+    public int DiasVencimiento { get; set; } = 30;
+    public bool ElectronicoActivo { get; set; }
+    public bool ElectronicoModoSimulado { get; set; } = true;
+    public string CertificadoPath { get; set; } = string.Empty;
+    public string CuitFacturador { get; set; } = string.Empty;
 }

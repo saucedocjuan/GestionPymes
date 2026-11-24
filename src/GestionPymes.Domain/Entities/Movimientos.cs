@@ -12,6 +12,8 @@ public sealed class MovimientoStock : Entity
     public decimal StockPosterior { get; set; }
     public string Motivo { get; set; } = string.Empty;
     public string Documento { get; set; } = string.Empty;
+    public int DepositoId { get; set; } = 1;
+    public int? LoteId { get; set; }
     public int? UsuarioId { get; set; }
 }
 
@@ -26,5 +28,10 @@ public sealed class MovimientoCuenta : Entity
     public decimal Saldo { get; set; }
     public string FormaPago { get; set; } = string.Empty;
     public string Comprobante { get; set; } = string.Empty;
+    public string TipoComprobante { get; set; } = string.Empty;
+    public int? ComprobanteId { get; set; }
+    public DateTime? Vencimiento { get; set; }
+    public MedioPago MedioPago { get; set; } = MedioPago.Efectivo;
+    public decimal Aplicado { get; set; }
     public int? UsuarioId { get; set; }
 }
