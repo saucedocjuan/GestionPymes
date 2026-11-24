@@ -21,7 +21,7 @@ void Verificar(string nombre, bool condicion)
 try
 {
     var aplicadas = MigradorEsquema.Aplicar(cadena);
-    Verificar("Migraciones iniciales disponibles", aplicadas.Count <= 2);
+    Verificar("Migraciones iniciales disponibles", aplicadas.Count <= 3);
 
     aplicadas = MigradorEsquema.Aplicar(cadena);
     Verificar("Migraciones idempotentes", aplicadas.Count == 0);
@@ -32,6 +32,14 @@ try
         using var mile = new NpgsqlCommand(
             "SELECT COUNT(*) FROM public.schema_migrations WHERE nombre='002_v3.sql'", conexion);
         Verificar("Migración v3 registrada", Convert.ToInt32(mile.ExecuteScalar()) == 1);
+
+        using var integridad = new NpgsqlCommand(
+            "SELECT COUNT(*) FROM public.schema_migrations WHERE nombre='003_integridad.sql'", conexion);
+        Verificar("Migración de integridad registrada", Convert.ToInt32(integridad.ExecuteScalar()) == 1);
+
+        using var indice = new NpgsqlCommand(
+            "SELECT COUNT(*) FROM pg_indexes WHERE schemaname='public' AND indexname='ux_asientos_origen'", conexion);
+        Verificar("Índice único de asientos por origen", Convert.ToInt32(indice.ExecuteScalar()) == 1);
 
         using var tablas = new NpgsqlCommand(
             "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='public' AND table_name=ANY(@nombres)", conexion);
@@ -76,6 +84,59 @@ try
             "UPDATE public.schema_migrations SET checksum=@checksum WHERE nombre='001_inicial.sql'", conexion);
         restaurar.Parameters.AddWithValue("@checksum", checksumOriginal);
         restaurar.ExecuteNonQuery();
+    }
+
+    // ARQ-01: el índice único rechaza un segundo asiento del mismo comprobante.
+    string sufijo = Guid.NewGuid().ToString("N")[..8];
+    using (var conexion = new NpgsqlConnection(cadena))
+    {
+        conexion.Open();
+        using var primero = new NpgsqlCommand(
+            "INSERT INTO public.asientos(fecha,numero,origen,origen_id) VALUES(CURRENT_DATE,@n,'Check',999999)", conexion);
+        primero.Parameters.AddWithValue("@n", "CHK-" + sufijo);
+        primero.ExecuteNonQuery();
+        using var limpiar = new NpgsqlCommand(
+            "DELETE FROM public.asientos WHERE origen='Check' AND origen_id=999999", conexion);
+        bool duplicadoRechazado = false;
+        try
+        {
+            using var segundo = new NpgsqlCommand(
+                "INSERT INTO public.asientos(fecha,numero,origen,origen_id) VALUES(CURRENT_DATE,@n,'Check',999999)", conexion);
+            segundo.Parameters.AddWithValue("@n", "CHK2-" + sufijo);
+            segundo.ExecuteNonQuery();
+        }
+        catch (PostgresException ex) when (ex.SqlState == "23505") { duplicadoRechazado = true; }
+        finally { limpiar.ExecuteNonQuery(); }
+        Verificar("Asiento duplicado rechazado por índice único", duplicadoRechazado);
+    }
+
+    // SEC-01: renombrar el administrador no debe hacer reaparecer 'admin'.
+    string renombrado = "admin_qa_" + sufijo;
+    using (var conexion = new NpgsqlConnection(cadena))
+    {
+        conexion.Open();
+        using var cambiar = new NpgsqlCommand(
+            "UPDATE public.usuarios SET nombre_usuario=@nuevo WHERE lower(nombre_usuario)='admin'", conexion);
+        cambiar.Parameters.AddWithValue("@nuevo", renombrado);
+        cambiar.ExecuteNonQuery();
+    }
+    try
+    {
+        MigradorEsquema.Aplicar(cadena);
+        using var conexion = new NpgsqlConnection(cadena);
+        conexion.Open();
+        using var contar = new NpgsqlCommand(
+            "SELECT COUNT(*) FROM public.usuarios WHERE lower(nombre_usuario)='admin'", conexion);
+        Verificar("Seed no reinserta admin renombrado", Convert.ToInt32(contar.ExecuteScalar()) == 0);
+    }
+    finally
+    {
+        using var conexion = new NpgsqlConnection(cadena);
+        conexion.Open();
+        using var devolver = new NpgsqlCommand(
+            "UPDATE public.usuarios SET nombre_usuario='admin' WHERE nombre_usuario=@nuevo", conexion);
+        devolver.Parameters.AddWithValue("@nuevo", renombrado);
+        devolver.ExecuteNonQuery();
     }
 
     using var uow = new PostgresUnitOfWork(cadena);

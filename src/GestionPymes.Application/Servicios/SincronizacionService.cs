@@ -57,7 +57,7 @@ public sealed class SincronizacionPayload
 }
 
 /// <summary>
-/// Sincronización con la API central. Usa X-Api-Key y upsert por Id para no duplicar filas.
+/// Sincronización con la API central. Usa X-Api-Key y upsert por clave natural para no duplicar filas.
 /// Límite honesto: no resuelve conflictos de edición simultánea de la misma entidad.
 /// </summary>
 public sealed class SincronizacionService : ServicioBase
@@ -137,9 +137,9 @@ public sealed class SincronizacionService : ServicioBase
             var recibido = JsonSerializer.Deserialize<SincronizacionPayload>(cuerpo, Json)
                 ?? throw new InvalidOperationException("La API devolvió un cuerpo vacío.");
 
-            int clientes = UpsertClientes(recibido.Clientes ?? new());
-            int proveedores = UpsertProveedores(recibido.Proveedores ?? new());
-            int productos = UpsertProductos(recibido.Productos ?? new());
+            int clientes = SincronizacionUpserts.Clientes(UoW, recibido.Clientes ?? new());
+            int proveedores = SincronizacionUpserts.Proveedores(UoW, recibido.Proveedores ?? new());
+            int productos = SincronizacionUpserts.Productos(UoW, recibido.Productos ?? new());
             return RegistrarSincronizacion(sucursalCodigo,
                 $"Bajada: {clientes} clientes, {proveedores} proveedores, {productos} productos.");
         }
@@ -148,79 +148,6 @@ public sealed class SincronizacionService : ServicioBase
             UoW.DescartarCambios();
             return Result.Fallo("No se pudo bajar la sincronización: " + ex.Message);
         }
-    }
-
-    private int UpsertClientes(IEnumerable<ClienteSyncDto> dto)
-    {
-        int contador = 0;
-        var vistos = new HashSet<int>();
-        foreach (var item in dto)
-        {
-            if (item.Id > 0 && !vistos.Add(item.Id)) continue;
-            var actual = UoW.Clientes.Obtener(item.Id);
-            var entidad = actual ?? new Cliente { Id = item.Id };
-            entidad.Id = item.Id;
-            entidad.RazonSocial = item.RazonSocial ?? string.Empty;
-            entidad.Documento = item.Documento ?? string.Empty;
-            entidad.Telefono = item.Telefono ?? string.Empty;
-            entidad.Email = item.Email ?? string.Empty;
-            entidad.CondicionIva = string.IsNullOrWhiteSpace(item.CondicionIva) ? "Consumidor Final" : item.CondicionIva;
-            entidad.LimiteCredito = R2(item.LimiteCredito);
-            entidad.Activo = item.Activo;
-            if (actual == null) UoW.Clientes.Agregar(entidad);
-            else UoW.Clientes.Actualizar(entidad);
-            contador++;
-        }
-        return contador;
-    }
-
-    private int UpsertProveedores(IEnumerable<ProveedorSyncDto> dto)
-    {
-        int contador = 0;
-        var vistos = new HashSet<int>();
-        foreach (var item in dto)
-        {
-            if (item.Id > 0 && !vistos.Add(item.Id)) continue;
-            var actual = UoW.Proveedores.Obtener(item.Id);
-            var entidad = actual ?? new Proveedor { Id = item.Id };
-            entidad.Id = item.Id;
-            entidad.RazonSocial = item.RazonSocial ?? string.Empty;
-            entidad.Documento = item.Documento ?? string.Empty;
-            entidad.Telefono = item.Telefono ?? string.Empty;
-            entidad.Email = item.Email ?? string.Empty;
-            entidad.Activo = item.Activo;
-            if (actual == null) UoW.Proveedores.Agregar(entidad);
-            else UoW.Proveedores.Actualizar(entidad);
-            contador++;
-        }
-        return contador;
-    }
-
-    private int UpsertProductos(IEnumerable<ProductoSyncDto> dto)
-    {
-        int contador = 0;
-        var vistos = new HashSet<int>();
-        foreach (var item in dto)
-        {
-            if (item.Id > 0 && !vistos.Add(item.Id)) continue;
-            var actual = UoW.Productos.Obtener(item.Id);
-            var entidad = actual ?? new Producto { Id = item.Id };
-            entidad.Id = item.Id;
-            entidad.Codigo = item.Codigo ?? string.Empty;
-            entidad.Nombre = item.Nombre ?? string.Empty;
-            entidad.Descripcion = item.Descripcion ?? string.Empty;
-            entidad.Unidad = string.IsNullOrWhiteSpace(item.Unidad) ? "un" : item.Unidad;
-            entidad.PrecioCompra = R2(item.PrecioCompra);
-            entidad.PrecioVenta = R2(item.PrecioVenta);
-            entidad.Stock = R2(item.Stock);
-            entidad.StockMinimo = R2(item.StockMinimo);
-            entidad.AlicuotaIva = R2(item.AlicuotaIva);
-            entidad.Activo = item.Activo;
-            if (actual == null) UoW.Productos.Agregar(entidad);
-            else UoW.Productos.Actualizar(entidad);
-            contador++;
-        }
-        return contador;
     }
 
     private Result RegistrarSincronizacion(string sucursalCodigo, string detalle)

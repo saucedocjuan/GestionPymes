@@ -260,6 +260,40 @@ añadir regresiones para los defectos corregidos.
 
 ---
 
+## 7. Remediación aplicada en 0.3.1 (2026-11-24)
+
+Las secciones 1–6 son el informe original del commit `8ba8dbc`. Esta sección
+registra lo que se corrigió después, sin reescribir los hallazgos.
+
+| Hallazgo | Acción | Evidencia |
+|---|---|---|
+| P-01, P-11 | Los locks se toman tras validar; salida fallida con `DescartarCambios()`; rollback idempotente y tolerante a transacciones ya cerradas. | `FacturaService.cs`, `CompraService.cs`, `CuentaService.cs`, `ContabilidadService.cs`, `PostgresUnitOfWork.cs:504-524` |
+| ARQ-01 | `existentes` se lee dentro del lock; nueva migración `003_integridad.sql` con `ux_asientos_origen`. | `DB.Check`: "Índice único de asientos por origen" y "Asiento duplicado rechazado por índice único" |
+| P-02 | La API lanza la excepción de migración al arrancar. | Smoke: "API con BD inválida -> falla al arrancar" |
+| AUD-02 | Upsert por clave natural compartido en `SincronizacionUpserts`; el Id remoto no se inserta; filas sin identidad se omiten. | 3 tests nuevos + push repetido (2 → 2 filas, no 4) |
+| AUD-05 | KPIs y libro IVA usan `Subtotal` ya neto. | Test con `Descuento = 20`: neto 180, no 160 |
+| SEC-01 | Seed busca por rol, dentro de transacción con `ON CONFLICT DO NOTHING`. | `DB.Check`: "Seed no reinserta admin renombrado" |
+| P-03 | API publicada self-contained; runtime 8.0.0 con `LatestPatch`; smoke de API en CI. | `publicacion/api-win-x64`, `scripts/smoke-api.ps1`, `ci.yml` |
+| P-09, P-20 | Ensamblado 0.3.1.0; README e INSTALACION con recuentos reales. | `Directory.Build.props`, `CHANGELOG.md` |
+| P-10 | `.gitattributes` con `*.sql text eol=lf`. | Archivo en raíz |
+| AUD-04 | Errores 500/400 genéricos, detalle sólo en logs. | `Api/Program.cs` |
+
+**Reverificación real (2026-11-24):** build 0/0; tests **30/30**; smoke de UI
+**28 PASS** (20 controles + 8 aserciones); `DB.Check` **22/22** contra PostgreSQL
+16 en cluster temporal, incluido `pg_dump`/`pg_restore`; API self-contained
+**401 / 503 / 200**, push repetido idempotente y fail-fast con BD inválida. El CI
+remoto anterior (`45486957288`) queda como evidencia del estado auditado; el
+nuevo CI con publish y smoke de API debe confirmarse en el push de esta versión.
+
+**Sigue abierto:** todo el nivel P1 y P2 del plan (lockout, permisos de lectura,
+async en sync, backup fuera de la UI, observabilidad, AFIP real, cobertura de
+concurrencia sostenida). En particular, **la sincronización por fecha no se
+implementó**: se corrigió la idempotencia pero se documentó honestamente como
+sincronización completa. No se debe presentar esta versión como equivalente a
+Tango ni como producción multiusuario certificada.
+
+---
+
 ## Apéndice — reproducción
 
 ```powershell
@@ -267,4 +301,5 @@ añadir regresiones para los defectos corregidos.
 $env:GESTIONPYMES_DB='Host=127.0.0.1;Port=55432;Database=gestionpymes;Username=gestion;Password=Gestion2026!'
 $env:GESTIONPYMES_PG_BIN='E:\temp\opencode\pg\pgsql\bin'
 dotnet run --project tests/GestionPymes.DB.Check -c Release --no-build --nologo
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\smoke-api.ps1
 ```

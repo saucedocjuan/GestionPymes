@@ -83,7 +83,9 @@ public sealed class ReportesService : ServicioBase
             m.Fecha >= desde.Date && m.Fecha < hasta.Date.AddDays(1)).ToList();
         var productos = UoW.Productos.Listar().ToDictionary(p => p.Id, p => p);
 
-        decimal ventas = R2(facturas.Sum(f => f.Subtotal - f.Descuento));
+        // Subtotal ya viene neto de descuento desde FacturaService; restarlo
+        // otra vez subestimaba ventas, margen, ticket y libro IVA (AUD-05).
+        decimal ventas = R2(facturas.Sum(f => f.Subtotal));
         decimal costo = 0m;
         foreach (var item in facturas.SelectMany(f => f.Items))
         {

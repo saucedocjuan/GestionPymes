@@ -22,3 +22,15 @@ dotnet publish 'src\GestionPymes.UI\GestionPymes.UI.csproj' -c Release -r win-x6
 if ($LASTEXITCODE -ne 0) { throw 'La publicación falló.' }
 
 Write-Host ('Listo: ' + (Join-Path $publicacion 'GestionPymes.UI.exe')) -ForegroundColor Green
+
+$api = Join-Path $raiz 'publicacion\api-win-x64'
+if (Test-Path $api) { Remove-Item $api -Recurse -Force }
+Write-Host '==> Publicando API (self-contained)...'
+dotnet publish 'src\GestionPymes.Api\GestionPymes.Api.csproj' -c Release -r win-x64 --self-contained true -o $api
+if ($LASTEXITCODE -ne 0) { throw 'La publicación de la API falló.' }
+
+# El smoke de API se ejecuta como paso propio en CI y, de forma manual, con:
+#   powershell -File scripts\smoke-api.ps1
+# No se llama desde aquí: en Windows PowerShell 5.1 el artículo anidado puede
+# bloquearse en la primera petición HTTP cuando este script ya abrió procesos.
+Write-Host ('Listo: ' + (Join-Path $api 'GestionPymes.Api.exe')) -ForegroundColor Green

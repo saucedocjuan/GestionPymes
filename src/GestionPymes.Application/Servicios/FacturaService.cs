@@ -29,7 +29,9 @@ public sealed class FacturaService : ServicioBase
         var autorizacion = Autorizar(Modulo.Facturacion, Accion.Crear);
         if (!autorizacion) return autorizacion;
 
-        UoW.BloquearNumeracion("factura-" + Reloj.Hoy.Year);
+        // El lock se toma sólo después de validar: un pg_advisory_xact_lock queda
+        // retenido hasta el commit/rollback y una salida anticipada bloquearía a
+        // los demás usuarios hasta que esta unidad de trabajo se cerrara (P-01).
         if (UoW.Clientes.Obtener(factura.ClienteId) == null)
             return Result.Fallo("Debe seleccionar un cliente válido.");
         if (factura.Items.Count == 0)
@@ -43,19 +45,6 @@ public sealed class FacturaService : ServicioBase
             if (item.PrecioUnitario < 0) return Result.Fallo("El precio unitario no puede ser negativo.");
         }
 
-        // Validación previa de stock: evita estados parciales antes de mutar nada.
-        var requerido = factura.Items
-            .Where(i => i.ProductoId.HasValue)
-            .GroupBy(i => i.ProductoId!.Value)
-            .Select(g => new { Id = g.Key, Cantidad = g.Sum(i => i.Cantidad) });
-        foreach (var r in requerido)
-        {
-            var producto = UoW.Productos.ObtenerBloqueado(r.Id);
-            if (producto == null) return Result.Fallo("Uno de los productos ya no existe.");
-            if (producto.Stock < r.Cantidad)
-                return Result.Fallo($"Stock insuficiente en '{producto.Nombre}'. Disponible: {producto.Stock:N2}.");
-        }
-
         // Los totales se recalculan aquí, nunca se confían al cliente.
         foreach (var item in factura.Items)
             item.Subtotal = R2(item.Cantidad * item.PrecioUnitario - item.Descuento);
@@ -64,6 +53,26 @@ public sealed class FacturaService : ServicioBase
         factura.TotalIva = R2(factura.Items.Sum(i => i.Subtotal * i.AlicuotaIva / 100m));
         factura.Total = R2(factura.Subtotal + factura.TotalIva);
         if (factura.Total <= 0) return Result.Fallo("El total de la factura debe ser mayor que cero.");
+
+        UoW.BloquearNumeracion("factura-" + Reloj.Hoy.Year);
+
+        // Bloqueo de filas y validación de stock: cualquier salida fallida libera
+        // la transacción completa para no retener locks de fila ni advisory.
+        var requerido = factura.Items
+            .Where(i => i.ProductoId.HasValue)
+            .GroupBy(i => i.ProductoId!.Value)
+            .Select(g => new { Id = g.Key, Cantidad = g.Sum(i => i.Cantidad) });
+        foreach (var r in requerido)
+        {
+            var producto = UoW.Productos.ObtenerBloqueado(r.Id);
+            if (producto == null || producto.Stock < r.Cantidad)
+            {
+                UoW.DescartarCambios();
+                return producto == null
+                    ? Result.Fallo("Uno de los productos ya no existe.")
+                    : Result.Fallo($"Stock insuficiente en '{producto.Nombre}'. Disponible: {producto.Stock:N2}.");
+            }
+        }
 
         factura.Estado = EstadoComprobante.Pendiente;
         factura.ClienteNombre = clienteNombre;

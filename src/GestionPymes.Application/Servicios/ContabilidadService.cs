@@ -48,67 +48,77 @@ public sealed class ContabilidadService : ServicioBase
         if (desde.Date > hasta.Date) return Result.Fallo("El rango de fechas es inválido.");
 
         var cuentas = ObtenerCuentas();
-        var existentes = new HashSet<(string Origen, int OrigenId)>(
-            UoW.Asientos.Listar().Select(a => (a.Origen, a.OrigenId)));
 
         lock (CandadoNumeracion)
         {
             UoW.BloquearNumeracion("asientos");
-
-            foreach (var factura in UoW.Facturas.Listar()
-                .Where(f => EnRango(f.Fecha, desde, hasta) && f.Estado != EstadoComprobante.Anulada)
-                .OrderBy(f => f.Fecha).ThenBy(f => f.Id))
+            try
             {
-                if (factura.Total <= 0m || !existentes.Add((OrigenFactura, factura.Id))) continue;
+                // Leer los existentes DENTRO del lock evita que dos transacciones
+                // con el mismo snapshot generen el mismo par (origen, origen_id) (ARQ-01).
+                var existentes = new HashSet<(string Origen, int OrigenId)>(
+                    UoW.Asientos.Listar().Select(a => (a.Origen, a.OrigenId)));
 
-                decimal iva = R2(factura.TotalIva);
-                decimal neto = R2(factura.Total - iva);
-                string cuentaDebe = factura.Estado == EstadoComprobante.Pagada ? cuentas.Caja : cuentas.Clientes;
-                var asiento = CrearAsiento(factura.Fecha, OrigenFactura, factura.Id,
-                    "Factura N° " + factura.Numero + " · " + factura.ClienteNombre,
-                    (cuentaDebe, neto + iva, 0m),
-                    (cuentas.Ventas, 0m, neto),
-                    (cuentas.Iva, 0m, iva));
-                Agregar(asiento);
+                foreach (var factura in UoW.Facturas.Listar()
+                    .Where(f => EnRango(f.Fecha, desde, hasta) && f.Estado != EstadoComprobante.Anulada)
+                    .OrderBy(f => f.Fecha).ThenBy(f => f.Id))
+                {
+                    if (factura.Total <= 0m || !existentes.Add((OrigenFactura, factura.Id))) continue;
+
+                    decimal iva = R2(factura.TotalIva);
+                    decimal neto = R2(factura.Total - iva);
+                    string cuentaDebe = factura.Estado == EstadoComprobante.Pagada ? cuentas.Caja : cuentas.Clientes;
+                    var asiento = CrearAsiento(factura.Fecha, OrigenFactura, factura.Id,
+                        "Factura N° " + factura.Numero + " · " + factura.ClienteNombre,
+                        (cuentaDebe, neto + iva, 0m),
+                        (cuentas.Ventas, 0m, neto),
+                        (cuentas.Iva, 0m, iva));
+                    Agregar(asiento);
+                }
+
+                foreach (var compra in UoW.Compras.Listar()
+                    .Where(c => EnRango(c.Fecha, desde, hasta) && c.Estado != EstadoComprobante.Anulada)
+                    .OrderBy(c => c.Fecha).ThenBy(c => c.Id))
+                {
+                    if (compra.Total <= 0m || !existentes.Add((OrigenCompra, compra.Id))) continue;
+
+                    decimal iva = R2(compra.TotalIva);
+                    decimal neto = R2(compra.Total - iva);
+                    var asiento = CrearAsiento(compra.Fecha, OrigenCompra, compra.Id,
+                        "Compra N° " + compra.Numero + " · " + compra.ProveedorNombre,
+                        (cuentas.Compras, neto, 0m),
+                        (cuentas.Iva, iva, 0m),
+                        (cuentas.Proveedores, 0m, neto + iva));
+                    Agregar(asiento);
+                }
+
+                foreach (var movimiento in UoW.MovimientosCaja.Listar()
+                    .Where(m => EnRango(m.Fecha, desde, hasta))
+                    .OrderBy(m => m.Fecha).ThenBy(m => m.Id))
+                {
+                    decimal monto = R2(movimiento.Monto);
+                    if (monto <= 0m || !existentes.Add((OrigenCaja, movimiento.Id))) continue;
+
+                    bool ingreso = movimiento.Tipo is TipoMovimientoCaja.Apertura
+                        or TipoMovimientoCaja.Ingreso or TipoMovimientoCaja.Arqueo;
+                    string concepto = "Caja · " + movimiento.Tipo + " · " + movimiento.Concepto;
+                    var asiento = ingreso
+                        ? CrearAsiento(movimiento.Fecha, OrigenCaja, movimiento.Id, concepto,
+                            (cuentas.Caja, monto, 0m), (cuentas.Ingresos, 0m, monto))
+                        : CrearAsiento(movimiento.Fecha, OrigenCaja, movimiento.Id, concepto,
+                            (cuentas.Egresos, monto, 0m), (cuentas.Caja, 0m, monto));
+                    Agregar(asiento);
+                }
+
+                UoW.GuardarCambios();
+                return Result.Ok();
             }
-
-            foreach (var compra in UoW.Compras.Listar()
-                .Where(c => EnRango(c.Fecha, desde, hasta) && c.Estado != EstadoComprobante.Anulada)
-                .OrderBy(c => c.Fecha).ThenBy(c => c.Id))
+            catch (InvalidOperationException ex)
             {
-                if (compra.Total <= 0m || !existentes.Add((OrigenCompra, compra.Id))) continue;
-
-                decimal iva = R2(compra.TotalIva);
-                decimal neto = R2(compra.Total - iva);
-                var asiento = CrearAsiento(compra.Fecha, OrigenCompra, compra.Id,
-                    "Compra N° " + compra.Numero + " · " + compra.ProveedorNombre,
-                    (cuentas.Compras, neto, 0m),
-                    (cuentas.Iva, iva, 0m),
-                    (cuentas.Proveedores, 0m, neto + iva));
-                Agregar(asiento);
-            }
-
-            foreach (var movimiento in UoW.MovimientosCaja.Listar()
-                .Where(m => EnRango(m.Fecha, desde, hasta))
-                .OrderBy(m => m.Fecha).ThenBy(m => m.Id))
-            {
-                decimal monto = R2(movimiento.Monto);
-                if (monto <= 0m || !existentes.Add((OrigenCaja, movimiento.Id))) continue;
-
-                bool ingreso = movimiento.Tipo is TipoMovimientoCaja.Apertura
-                    or TipoMovimientoCaja.Ingreso or TipoMovimientoCaja.Arqueo;
-                string concepto = "Caja · " + movimiento.Tipo + " · " + movimiento.Concepto;
-                var asiento = ingreso
-                    ? CrearAsiento(movimiento.Fecha, OrigenCaja, movimiento.Id, concepto,
-                        (cuentas.Caja, monto, 0m), (cuentas.Ingresos, 0m, monto))
-                    : CrearAsiento(movimiento.Fecha, OrigenCaja, movimiento.Id, concepto,
-                        (cuentas.Egresos, monto, 0m), (cuentas.Caja, 0m, monto));
-                Agregar(asiento);
+                UoW.DescartarCambios();
+                return Result.Fallo(ex.Message);
             }
         }
-
-        UoW.GuardarCambios();
-        return Result.Ok();
     }
 
     public IReadOnlyList<Asiento> Listar()
@@ -133,7 +143,7 @@ public sealed class ContabilidadService : ServicioBase
                 if (string.IsNullOrWhiteSpace(razon)) razon = f.ClienteNombre;
                 return new LibroIvaFila(
                     f.Fecha.Date, OrigenFactura, f.Numero, cliente?.Documento ?? string.Empty, razon,
-                    R2(f.Subtotal - f.Descuento), R2(f.TotalIva), R2(f.Total));
+                    R2(f.Subtotal), R2(f.TotalIva), R2(f.Total));
             }).ToList();
     }
 

@@ -29,10 +29,23 @@ jobs:
       - name: Smoke y QA E2E de UI
         run: dotnet run --project tests/GestionPymes.UI.Smoke -c Release --no-build --nologo
 
-      - name: Publicar
+      - name: Publicar UI
         run: dotnet publish src/GestionPymes.UI/GestionPymes.UI.csproj -c Release -r win-x64 --self-contained false -o publicacion/win-x64
+
+      # Self-contained: el host no depende del patch exacto instalado (P-03).
+      - name: Publicar API
+        run: dotnet publish src/GestionPymes.Api/GestionPymes.Api.csproj -c Release -r win-x64 --self-contained true -o publicacion/api-win-x64
+
+      - name: Smoke de API
+        shell: pwsh
+        run: ./scripts/smoke-api.ps1
 
       - uses: actions/upload-artifact@v4
         with:
           name: GestionPymes-win-x64
           path: publicacion/win-x64
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GestionPymes-api-win-x64
+          path: publicacion/api-win-x64

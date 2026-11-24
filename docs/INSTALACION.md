@@ -3,7 +3,9 @@
 ## Requisitos
 
 - Windows 10/11 x64.
-- .NET 8 Runtime (la app es *framework-dependent*).
+- Para **compilar desde el repo**: SDK .NET 10.0.x (`global.json` fija 10.0.404)
+  y Runtime .NET 8.0.x. Para **ejecutar la UI publicada**: Runtime .NET 8.0.x.
+  La API se publica *self-contained* y no necesita runtime instalado.
 - PostgreSQL 14 o superior accesible desde la PC.
 - Herramientas de cliente (`pg_dump`, `pg_restore`) en el `PATH` o en
   `C:\Program Files\PostgreSQL\<versión>\bin`. Si están en otro lugar, defina
@@ -67,12 +69,15 @@ puerto 5080. Requiere:
 ```powershell
 $env:GESTIONPYMES_DB='Host=...;Database=gestionpymes;Username=...;Password=...'
 $env:GESTIONPYMES_API_KEY='clave-larga-y-aleatoria'
-dotnet run --project src/GestionPymes.Api -c Release
+.\scripts\compilar.ps1   # publica también publicacion\api-win-x64
+& .\publicacion\api-win-x64\GestionPymes.Api.exe
 ```
 
 Cada sucursal carga URL, clave y su código en *Sucursales*. La sincronización
-es por fecha e idempotente por Id; **no resuelve conflictos** si dos equipos
-editan la misma fila al mismo tiempo.
+es idempotente por **clave natural** (documento/código normalizado) y el Id
+local no se impone en la central. **No es incremental**: el parámetro `desde`
+no filtra y cada bajada trae el catálogo completo. **No resuelve conflictos** si
+dos equipos editan la misma fila al mismo tiempo.
 
 ## Backup programado y actualizaciones
 
@@ -88,7 +93,9 @@ uso requiere reiniciar la aplicación.
 .\scripts\compilar.ps1
 ```
 
-Compila, corre 18 pruebas unitarias, el smoke + QA E2E de UI y publica.
+Compila, corre 30 pruebas unitarias, el smoke + QA E2E de UI y publica la UI y
+la API (self-contained). El smoke de API corre como paso propio en CI y puede
+ejecutarse manualmente con `powershell -File scripts\smoke-api.ps1`.
 
 Para validar contra PostgreSQL real:
 

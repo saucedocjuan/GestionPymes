@@ -35,7 +35,10 @@ else
     }
     catch (Exception ex)
     {
-        app.Logger.LogError(ex, "No se pudieron aplicar las migraciones al arrancar. Revise GESTIONPYMES_DB.");
+        // Fail-fast: servir con un esquema viejo o inexistente produciría 500
+        // confusos en /api/sync. La UI ya se detiene en este caso (P-02).
+        app.Logger.LogCritical(ex, "No se pudieron aplicar las migraciones al arrancar. Revise GESTIONPYMES_DB.");
+        throw;
     }
 }
 
@@ -115,7 +118,8 @@ app.MapGet("/api/sync/pull", (string? sucursal, string? desde, string? tipo) =>
     }
     catch (Exception ex)
     {
-        return ErrorServidor("No se pudo leer la sincronización.", ex);
+        app.Logger.LogError(ex, "Error al leer la sincronización.");
+        return ErrorServidor("No se pudo leer la sincronización.");
     }
 });
 
@@ -133,7 +137,8 @@ app.MapPost("/api/sync/push", async (HttpContext context) =>
     }
     catch (JsonException ex)
     {
-        return Results.BadRequest(new { error = "JSON inválido: " + ex.Message });
+        app.Logger.LogWarning(ex, "Cuerpo JSON inválido en /api/sync/push.");
+        return Results.BadRequest(new { error = "El cuerpo de la petición no es JSON válido." });
     }
     if (payload == null)
         return Results.BadRequest(new { error = "El cuerpo de la petición está vacío." });
@@ -142,9 +147,9 @@ app.MapPost("/api/sync/push", async (HttpContext context) =>
     try
     {
         uow = new PostgresUnitOfWork(cadena);
-        int clientes = UpsertClientes(uow, payload.Clientes ?? new());
-        int proveedores = UpsertProveedores(uow, payload.Proveedores ?? new());
-        int productos = UpsertProductos(uow, payload.Productos ?? new());
+        int clientes = SincronizacionUpserts.Clientes(uow, payload.Clientes ?? new());
+        int proveedores = SincronizacionUpserts.Proveedores(uow, payload.Proveedores ?? new());
+        int productos = SincronizacionUpserts.Productos(uow, payload.Productos ?? new());
         uow.GuardarCambios();
         return Results.Json(new
         {
@@ -158,8 +163,9 @@ app.MapPost("/api/sync/push", async (HttpContext context) =>
     }
     catch (Exception ex)
     {
+        app.Logger.LogError(ex, "Error al aplicar la sincronización.");
         uow?.DescartarCambios();
-        return ErrorServidor("No se pudo aplicar la sincronización.", ex);
+        return ErrorServidor("No se pudo aplicar la sincronización.");
     }
     finally
     {
@@ -174,10 +180,11 @@ static IResult SinBase() => Results.Problem(
     title: "Base de datos no configurada",
     detail: "Defina la variable de entorno GESTIONPYMES_DB con la cadena de conexión a PostgreSQL.");
 
-static IResult ErrorServidor(string titulo, Exception ex) => Results.Problem(
+// No exponer ex.Message: puede filtrar nombres de tablas o rutas internas (AUD-04).
+static IResult ErrorServidor(string titulo) => Results.Problem(
     statusCode: StatusCodes.Status500InternalServerError,
     title: titulo,
-    detail: ex.Message);
+    detail: "Error interno. Consulte los logs del servidor.");
 
 /// <summary>
 /// Los tipos soportados (clientes, proveedores, productos) no tienen campo de fecha,
@@ -227,75 +234,4 @@ static ProductoSyncDto MapProductoDto(Producto p) => new()
     Stock = p.Stock, StockMinimo = p.StockMinimo, AlicuotaIva = p.AlicuotaIva, Activo = p.Activo
 };
 
-static int UpsertClientes(IUnitOfWork uow, IEnumerable<ClienteSyncDto> items)
-{
-    int contador = 0;
-    var vistos = new HashSet<int>();
-    foreach (var dto in items)
-    {
-        if (dto.Id > 0 && !vistos.Add(dto.Id)) continue;
-        var actual = uow.Clientes.Obtener(dto.Id);
-        var entidad = actual ?? new Cliente { Id = dto.Id };
-        entidad.Id = dto.Id;
-        entidad.RazonSocial = dto.RazonSocial ?? string.Empty;
-        entidad.Documento = dto.Documento ?? string.Empty;
-        entidad.Telefono = dto.Telefono ?? string.Empty;
-        entidad.Email = dto.Email ?? string.Empty;
-        entidad.CondicionIva = dto.CondicionIva ?? string.Empty;
-        entidad.LimiteCredito = dto.LimiteCredito;
-        entidad.Activo = dto.Activo;
-        if (actual == null) uow.Clientes.Agregar(entidad);
-        else uow.Clientes.Actualizar(entidad);
-        contador++;
-    }
-    return contador;
-}
 
-static int UpsertProveedores(IUnitOfWork uow, IEnumerable<ProveedorSyncDto> items)
-{
-    int contador = 0;
-    var vistos = new HashSet<int>();
-    foreach (var dto in items)
-    {
-        if (dto.Id > 0 && !vistos.Add(dto.Id)) continue;
-        var actual = uow.Proveedores.Obtener(dto.Id);
-        var entidad = actual ?? new Proveedor { Id = dto.Id };
-        entidad.Id = dto.Id;
-        entidad.RazonSocial = dto.RazonSocial ?? string.Empty;
-        entidad.Documento = dto.Documento ?? string.Empty;
-        entidad.Telefono = dto.Telefono ?? string.Empty;
-        entidad.Email = dto.Email ?? string.Empty;
-        entidad.Activo = dto.Activo;
-        if (actual == null) uow.Proveedores.Agregar(entidad);
-        else uow.Proveedores.Actualizar(entidad);
-        contador++;
-    }
-    return contador;
-}
-
-static int UpsertProductos(IUnitOfWork uow, IEnumerable<ProductoSyncDto> items)
-{
-    int contador = 0;
-    var vistos = new HashSet<int>();
-    foreach (var dto in items)
-    {
-        if (dto.Id > 0 && !vistos.Add(dto.Id)) continue;
-        var actual = uow.Productos.Obtener(dto.Id);
-        var entidad = actual ?? new Producto { Id = dto.Id };
-        entidad.Id = dto.Id;
-        entidad.Codigo = dto.Codigo ?? string.Empty;
-        entidad.Nombre = dto.Nombre ?? string.Empty;
-        entidad.Descripcion = dto.Descripcion ?? string.Empty;
-        entidad.Unidad = dto.Unidad ?? string.Empty;
-        entidad.PrecioCompra = dto.PrecioCompra;
-        entidad.PrecioVenta = dto.PrecioVenta;
-        entidad.Stock = dto.Stock;
-        entidad.StockMinimo = dto.StockMinimo;
-        entidad.AlicuotaIva = dto.AlicuotaIva;
-        entidad.Activo = dto.Activo;
-        if (actual == null) uow.Productos.Agregar(entidad);
-        else uow.Productos.Actualizar(entidad);
-        contador++;
-    }
-    return contador;
-}

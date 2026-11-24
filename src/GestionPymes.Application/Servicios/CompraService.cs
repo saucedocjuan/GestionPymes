@@ -29,7 +29,6 @@ public sealed class CompraService : ServicioBase
         var autorizacion = Autorizar(Modulo.Compras, Accion.Crear);
         if (!autorizacion) return autorizacion;
 
-        UoW.BloquearNumeracion("compra-" + Reloj.Hoy.Year);
         if (UoW.Proveedores.Obtener(compra.ProveedorId) == null)
             return Result.Fallo("Debe seleccionar un proveedor válido.");
         if (compra.Items.Count == 0) return Result.Fallo("La compra debe tener al menos un ítem.");
@@ -41,12 +40,14 @@ public sealed class CompraService : ServicioBase
         compra.Subtotal = R2(compra.Items.Sum(i => i.Subtotal));
         compra.TotalIva = R2(compra.Items.Sum(i =>
         {
-            var p = UoW.Productos.ObtenerBloqueado(i.ProductoId);
+            var p = UoW.Productos.Obtener(i.ProductoId);
             return i.Subtotal * (p?.AlicuotaIva ?? 21m) / 100m;
         }));
         compra.Total = R2(compra.Subtotal + compra.TotalIva);
         if (compra.Total <= 0) return Result.Fallo("El total de la compra debe ser mayor que cero.");
 
+        // El lock se toma después de todas las validaciones que pueden fallar.
+        UoW.BloquearNumeracion("compra-" + Reloj.Hoy.Year);
         compra.Estado = EstadoComprobante.Pendiente;
         compra.ProveedorNombre = proveedorNombre;
         compra.Numero = SiguienteNumero();

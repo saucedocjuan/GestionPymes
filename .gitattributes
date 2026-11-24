@@ -1,0 +1,8 @@
+# El checksum de las migraciones se calcula sobre los bytes UTF-8 del .sql.
+# Normalizar los saltos de línea evita que un checkout en Windows cambie el hash
+# de una migración ya aplicada (P-10).
+*.sql text eol=lf
+*.cs text eol=crlf
+*.md text eol=lf
+*.yml text eol=lf
+*.ps1 text eol=crlf

@@ -125,8 +125,8 @@ public sealed class CuentaService : ServicioBase
         var autorizacion = Autorizar(Modulo.Cuentas, Accion.Crear);
         if (!autorizacion) return autorizacion;
 
-        UoW.BloquearNumeracion($"cuentas-{tipo}{entidadId}");
-
+        // Se valida todo antes de tomar el lock: una salida anticipada con el
+        // advisory lock activo retendría la numeración hasta cerrar la app (P-01).
         bool existe = tipo == TipoCuenta.Cliente
             ? UoW.Clientes.Obtener(entidadId) != null
             : UoW.Proveedores.Obtener(entidadId) != null;
@@ -200,57 +200,66 @@ public sealed class CuentaService : ServicioBase
             ? numeroUnico
             : generado;
 
-        var movimiento = MovimientosHelper.Agregar(UoW, tipo, entidadId, Reloj.Hoy,
-            (concepto ?? string.Empty).Trim(),
-            debito: tipo == TipoCuenta.Proveedor ? monto : 0m,
-            credito: tipo == TipoCuenta.Cliente ? monto : 0m,
-            comprobante: comprobante, formaPago: medio.ToString(), usuarioId: UsuarioId);
-
-        movimiento.TipoComprobante = porComprobante.Count > 0 ? tipoComprobante : string.Empty;
-        movimiento.ComprobanteId = porComprobante.Count == 1 ? porComprobante.Keys.First() : null;
-        movimiento.Vencimiento = vencimientos.Count == 0
-            ? null
-            : porComprobante.Count == 1 ? vencimientos[0] : vencimientos.Min();
-        movimiento.MedioPago = medio;
-        movimiento.Aplicado = totalAplicado;
-        UoW.MovimientosCuenta.Actualizar(movimiento);
-
-        foreach (var item in items)
+        UoW.BloquearNumeracion($"cuentas-{tipo}{entidadId}");
+        try
         {
-            UoW.AplicacionesCuenta.Agregar(new AplicacionCuenta
-            {
-                MovimientoId = movimiento.Id,
-                TipoComprobante = tipoComprobante,
-                ComprobanteId = item.comprobanteId,
-                Monto = R2(item.monto),
-                Fecha = Reloj.Hoy
-            });
-        }
+            var movimiento = MovimientosHelper.Agregar(UoW, tipo, entidadId, Reloj.Hoy,
+                (concepto ?? string.Empty).Trim(),
+                debito: tipo == TipoCuenta.Proveedor ? monto : 0m,
+                credito: tipo == TipoCuenta.Cliente ? monto : 0m,
+                comprobante: comprobante, formaPago: medio.ToString(), usuarioId: UsuarioId);
 
-        foreach (var (id, item) in facturas)
-        {
-            if (R2(item.Pendiente - porComprobante[id]) <= 0)
+            movimiento.TipoComprobante = porComprobante.Count > 0 ? tipoComprobante : string.Empty;
+            movimiento.ComprobanteId = porComprobante.Count == 1 ? porComprobante.Keys.First() : null;
+            movimiento.Vencimiento = vencimientos.Count == 0
+                ? null
+                : porComprobante.Count == 1 ? vencimientos[0] : vencimientos.Min();
+            movimiento.MedioPago = medio;
+            movimiento.Aplicado = totalAplicado;
+            UoW.MovimientosCuenta.Actualizar(movimiento);
+
+            foreach (var item in items)
             {
-                item.Factura.Estado = EstadoComprobante.Pagada;
-                UoW.Facturas.Actualizar(item.Factura);
+                UoW.AplicacionesCuenta.Agregar(new AplicacionCuenta
+                {
+                    MovimientoId = movimiento.Id,
+                    TipoComprobante = tipoComprobante,
+                    ComprobanteId = item.comprobanteId,
+                    Monto = R2(item.monto),
+                    Fecha = Reloj.Hoy
+                });
             }
-        }
 
-        foreach (var (id, item) in compras)
-        {
-            if (R2(item.Pendiente - porComprobante[id]) <= 0)
+            foreach (var (id, item) in facturas)
             {
-                item.Compra.Estado = EstadoComprobante.Pagada;
-                UoW.Compras.Actualizar(item.Compra);
+                if (R2(item.Pendiente - porComprobante[id]) <= 0)
+                {
+                    item.Factura.Estado = EstadoComprobante.Pagada;
+                    UoW.Facturas.Actualizar(item.Factura);
+                }
             }
-        }
 
-        string detalle = (tipo == TipoCuenta.Cliente ? "Cobro " : "Pago ") + monto.ToString("C2")
-            + " · " + (concepto ?? string.Empty).Trim();
-        if (totalAplicado > 0) detalle += " · Aplicado " + totalAplicado.ToString("C2");
-        Auditar(Modulo.Cuentas, Accion.Crear, tipo.ToString(), entidadId, detalle);
-        UoW.GuardarCambios();
-        return Result.Ok();
+            foreach (var (id, item) in compras)
+            {
+                if (R2(item.Pendiente - porComprobante[id]) <= 0)
+                {
+                    item.Compra.Estado = EstadoComprobante.Pagada;
+                    UoW.Compras.Actualizar(item.Compra);
+                }
+            }
+
+            string detalle = (tipo == TipoCuenta.Cliente ? "Cobro " : "Pago ") + monto.ToString("C2")
+                + " · " + (concepto ?? string.Empty).Trim();
+            if (totalAplicado > 0) detalle += " · Aplicado " + totalAplicado.ToString("C2");
+            Auditar(Modulo.Cuentas, Accion.Crear, tipo.ToString(), entidadId, detalle);
+            UoW.GuardarCambios();
+            return Result.Ok();
+        }
+        catch (InvalidOperationException ex)
+        {
+            UoW.DescartarCambios();
+            return Result.Fallo(ex.Message);
+        }
     }
 
     private decimal PendienteFactura(Factura factura) =>

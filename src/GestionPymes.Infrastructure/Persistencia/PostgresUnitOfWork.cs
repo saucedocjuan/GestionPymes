@@ -503,17 +503,30 @@ public sealed class PostgresUnitOfWork : IUnitOfWork, IDisposable
 
     public void DescartarCambios()
     {
-        _transaccion.Rollback();
-        _transaccion.Dispose();
-        _transaccion = _conexion.BeginTransaction();
+        // Idempotente: si GuardarCambios ya cometió/rollbackó, Npgsql devuelve
+        // Connection == null y un Rollback() lanzaría InvalidOperationException,
+        // enmascarando el error original (P-11).
+        try
+        {
+            if (_transaccion.Connection is not null) _transaccion.Rollback();
+        }
+        catch (Exception)
+        {
+            // El error que originó el descarte es más importante que este.
+        }
+        finally
+        {
+            try { _transaccion.Dispose(); } catch (Exception) { }
+            _transaccion = _conexion.BeginTransaction();
+        }
     }
 
     public void Dispose()
     {
         if (_dispuesto) return;
         _dispuesto = true;
-        try { _transaccion.Rollback(); } catch (NpgsqlException) { }
-        _transaccion.Dispose();
+        try { if (_transaccion.Connection is not null) _transaccion.Rollback(); } catch (Exception) { }
+        try { _transaccion.Dispose(); } catch (Exception) { }
         _conexion.Dispose();
     }
 

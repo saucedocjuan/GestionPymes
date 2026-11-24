@@ -83,18 +83,36 @@ public static class MigradorEsquema
 
     private static void SembrarAdministrador(NpgsqlConnection conexion, IPasswordHasher hasher)
     {
-        using (var buscar = new NpgsqlCommand(
-            "SELECT 1 FROM public.usuarios WHERE lower(nombre_usuario)='admin' LIMIT 1", conexion))
+        // La búsqueda por rol (no por nombre de usuario) evita volver a crear
+        // 'admin / Admin1234!' cuando el administrador fue renombrado (SEC-01).
+        // Todo dentro de transacción y con ON CONFLICT para dos arranques simultáneos.
+        using var transaccion = conexion.BeginTransaction();
+        try
         {
-            if (buscar.ExecuteScalar() != null) return;
-        }
+            using (var buscar = new NpgsqlCommand(
+                "SELECT 1 FROM public.usuarios WHERE rol='Administrador' LIMIT 1", conexion, transaccion))
+            {
+                if (buscar.ExecuteScalar() != null)
+                {
+                    transaccion.Commit();
+                    return;
+                }
+            }
 
-        var (salt, hash) = hasher.Crear("Admin1234!");
-        using var insertar = new NpgsqlCommand(
-            "INSERT INTO public.usuarios(nombre_usuario, nombre, rol, password_hash, salt, activo, debe_cambiar_password) " +
-            "VALUES('admin','Administrador','Administrador',@hash,@salt,TRUE,TRUE)", conexion);
-        insertar.Parameters.AddWithValue("@hash", hash);
-        insertar.Parameters.AddWithValue("@salt", salt);
-        insertar.ExecuteNonQuery();
+            var (salt, hash) = hasher.Crear("Admin1234!");
+            using var insertar = new NpgsqlCommand(
+                "INSERT INTO public.usuarios(nombre_usuario, nombre, rol, password_hash, salt, activo, debe_cambiar_password) " +
+                "VALUES('admin','Administrador','Administrador',@hash,@salt,TRUE,TRUE) " +
+                "ON CONFLICT DO NOTHING", conexion, transaccion);
+            insertar.Parameters.AddWithValue("@hash", hash);
+            insertar.Parameters.AddWithValue("@salt", salt);
+            insertar.ExecuteNonQuery();
+            transaccion.Commit();
+        }
+        catch
+        {
+            transaccion.Rollback();
+            throw;
+        }
     }
 }
