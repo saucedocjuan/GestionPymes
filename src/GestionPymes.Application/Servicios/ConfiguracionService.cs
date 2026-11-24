@@ -9,14 +9,11 @@ public sealed class ConfiguracionService : ServicioBase
 {
     public ConfiguracionService(IUnitOfWork uow, ICurrentUser usuario, IClock reloj) : base(uow, usuario, reloj) { }
 
+    /// <summary>Lectura pura: no siembra ni escribe sin permiso (SEC-05/ARQ-03).</summary>
     public EmpresaConfig Obtener()
     {
-        var config = UoW.Empresa.Listar().FirstOrDefault();
-        if (config != null) return config;
-        config = new EmpresaConfig();
-        UoW.Empresa.Agregar(config);
-        UoW.GuardarCambios();
-        return config;
+        if (!Autorizar(Modulo.Configuracion, Accion.Leer)) return new EmpresaConfig();
+        return UoW.Empresa.Listar().FirstOrDefault() ?? new EmpresaConfig();
     }
 
     public Result Guardar(EmpresaConfig config)

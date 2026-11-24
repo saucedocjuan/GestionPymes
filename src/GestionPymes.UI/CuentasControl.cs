@@ -16,6 +16,7 @@ public sealed class CuentasControl : UserControl
     private readonly CheckBox _esCredito = new() { Text = "Es cobro / crédito", AutoSize = true };
     private readonly Label _saldo = new() { Font = new Font("Segoe UI", 13, FontStyle.Bold), ForeColor = Color.FromArgb(35, 90, 160), AutoSize = true, Padding = new Padding(6, 8, 0, 0) };
     private readonly DataGridView _grilla = new() { ReadOnly = true, AutoGenerateColumns = true, AllowUserToAddRows = false, Dock = DockStyle.Fill, BackgroundColor = Color.White, BorderStyle = BorderStyle.None };
+    private readonly DataGridView _vencimientos = new() { ReadOnly = true, AutoGenerateColumns = true, AllowUserToAddRows = false, Dock = DockStyle.Fill, BackgroundColor = Color.White, BorderStyle = BorderStyle.None };
 
     public CuentasControl(ServiciosApp app)
     {
@@ -26,14 +27,22 @@ public sealed class CuentasControl : UserControl
         {
             Etiqueta("Tipo"), _tipo, Etiqueta("Entidad"), _entidad, _saldo,
             Etiqueta("Monto"), _monto, Etiqueta("Concepto"), _concepto,
-            Etiqueta("Forma de pago"), _formaPago, _esCredito, Boton("Registrar movimiento", Registrar)
+            Etiqueta("Forma de pago"), _formaPago, _esCredito, Boton("Registrar movimiento", Registrar),
+            Boton("Cobro rápido", (_, _) => CobroPagoRapido(true)),
+            Boton("Pago rápido", (_, _) => CobroPagoRapido(false))
         });
         _tipo.DataSource = Enum.GetValues<TipoCuenta>();
         _tipo.SelectedIndexChanged += (_, _) => CargarEntidades();
         _entidad.SelectedIndexChanged += (_, _) => Refrescar();
 
+        var split = new SplitContainer
+        {
+            Dock = DockStyle.Fill, Orientation = Orientation.Horizontal, SplitterDistance = 260, BackColor = Color.White
+        };
+        split.Panel1.Controls.Add(PanelGrilla(_grilla, "Movimientos"));
+        split.Panel2.Controls.Add(PanelGrilla(_vencimientos, "Vencimientos y morosidad"));
         var panel = new Panel { Dock = DockStyle.Fill, Padding = new Padding(10, 6, 10, 10) };
-        panel.Controls.Add(_grilla);
+        panel.Controls.Add(split);
         Controls.Add(panel);
         Controls.Add(filas);
         Controls.Add(titulo);
@@ -48,6 +57,18 @@ public sealed class CuentasControl : UserControl
         b.FlatAppearance.BorderSize = 0;
         b.Click += accion;
         return b;
+    }
+
+    private static Panel PanelGrilla(DataGridView grilla, string titulo)
+    {
+        var panel = new Panel { Dock = DockStyle.Fill };
+        panel.Controls.Add(grilla);
+        panel.Controls.Add(new Label
+        {
+            Text = titulo, Dock = DockStyle.Top, Height = 22, Font = new Font("Segoe UI", 9, FontStyle.Bold),
+            ForeColor = Color.FromArgb(30, 64, 110), Padding = new Padding(4, 3, 0, 0)
+        });
+        return panel;
     }
 
     private TipoCuenta Tipo => _tipo.SelectedItem is TipoCuenta tipo ? tipo : TipoCuenta.Cliente;
@@ -82,6 +103,41 @@ public sealed class CuentasControl : UserControl
         Refrescar();
     }
 
+    private void CobroPagoRapido(bool cobro)
+    {
+        if (_entidad.SelectedValue is not int entidadId)
+        {
+            MessageBox.Show("Seleccione un cliente o proveedor.", "Cuentas", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+        var pendiente = _app.Cuentas.Vencimientos(Tipo)
+            .Where(v => v.EntidadId == entidadId)
+            .OrderBy(v => v.Vencimiento)
+            .FirstOrDefault();
+        if (pendiente == null)
+        {
+            MessageBox.Show("No hay comprobantes pendientes para la entidad.", "Cuentas",
+                MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+        if (!Enum.TryParse<MedioPago>(_formaPago.Text, true, out var medio))
+            medio = MedioPago.Efectivo;
+
+        decimal aplicado = Math.Min(_monto.Value, pendiente.Pendiente);
+        var resultado = cobro
+            ? _app.Cuentas.RegistrarCobro(entidadId, aplicado, medio,
+                "Cobro rápido " + pendiente.Comprobante, new[] { (pendiente.ComprobanteId, aplicado) })
+            : _app.Cuentas.RegistrarPago(entidadId, aplicado, medio,
+                "Pago rápido " + pendiente.Comprobante, new[] { (pendiente.ComprobanteId, aplicado) });
+        if (!resultado)
+        {
+            MessageBox.Show(resultado.Error, "Cuentas", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+        _concepto.Clear();
+        Refrescar();
+    }
+
     private void Refrescar()
     {
         if (_entidad.SelectedValue is int id)
@@ -91,6 +147,13 @@ public sealed class CuentasControl : UserControl
         _grilla.DataSource = null;
         _grilla.DataSource = _app.Cuentas.Listar(Tipo, _entidad.SelectedValue as int?)
             .Select(m => new { m.Fecha, m.Concepto, m.Debito, m.Credito, m.Saldo, m.FormaPago, m.Comprobante })
+            .ToList();
+
+        _vencimientos.DataSource = null;
+        var vencimientos = _app.Cuentas.Vencimientos(Tipo);
+        _vencimientos.DataSource = vencimientos
+            .Where(v => !(_entidad.SelectedValue is int filtro) || v.EntidadId == filtro)
+            .Select(v => new { v.EntidadNombre, v.Comprobante, v.Importe, v.Pendiente, v.Vencimiento, v.DiasAtraso })
             .ToList();
     }
 }

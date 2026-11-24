@@ -13,6 +13,7 @@ public sealed class CompraService : ServicioBase
 
     public IReadOnlyList<Compra> Listar(DateTime? desde = null, DateTime? hasta = null, string? filtro = null)
     {
+        if (!Autorizar(Modulo.Compras, Accion.Leer)) return Array.Empty<Compra>();
         var texto = (filtro ?? string.Empty).Trim();
         return UoW.Compras.Listar()
             .Where(c => !desde.HasValue || c.Fecha.Date >= desde.Value.Date)
@@ -22,7 +23,7 @@ public sealed class CompraService : ServicioBase
             .OrderByDescending(c => c.Fecha).ThenByDescending(c => c.Id).ToList();
     }
 
-    public Compra? Obtener(int id) => UoW.Compras.Obtener(id);
+    public Compra? Obtener(int id) => Autorizar(Modulo.Compras, Accion.Leer) ? UoW.Compras.Obtener(id) : null;
 
     public Result Crear(Compra compra, string proveedorNombre)
     {

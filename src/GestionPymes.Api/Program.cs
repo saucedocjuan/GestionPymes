@@ -1,5 +1,8 @@
 using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
+using System.Threading.RateLimiting;
 using GestionPymes.Application.Servicios;
 using GestionPymes.Domain.Common;
 using GestionPymes.Domain.Entities;
@@ -17,6 +20,32 @@ var opcionesJson = new JsonSerializerOptions
     PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
     PropertyNameCaseInsensitive = true
 };
+
+// SEC-03: limitación de tasa por IP antes de cualquier validación de credenciales,
+// para que los cortocircuitos 401/503 también se contabilicen.
+builder.Services.AddRateLimiter(opciones =>
+{
+    opciones.OnRejected = (contexto, _) =>
+    {
+        contexto.HttpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+        return ValueTask.CompletedTask;
+    };
+    const int limiteSync = 30;
+    opciones.AddPolicy("por-ip", contexto =>
+    {
+        bool esSync = contexto.Request.Path.StartsWithSegments("/api/sync");
+        string ip = contexto.Connection.RemoteIpAddress?.ToString() ?? "anónima";
+        return RateLimitPartition.GetFixedWindowLimiter(
+            (esSync ? "sync:" : "general:") + ip,
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = esSync ? limiteSync : 120,
+                Window = TimeSpan.FromMinutes(1),
+                QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                QueueLimit = 0
+            });
+    });
+});
 
 var app = builder.Build();
 
@@ -42,6 +71,8 @@ else
     }
 }
 
+app.UseRateLimiter();
+
 app.Use(async (context, next) =>
 {
     if (!context.Request.Path.StartsWithSegments("/api/sync"))
@@ -59,8 +90,11 @@ app.Use(async (context, next) =>
         return;
     }
 
-    var provista = context.Request.Headers["X-Api-Key"].ToString();
-    if (!string.Equals(provista, clave, StringComparison.Ordinal))
+    // SEC-03: comparar hashes de longitud fija con FixedTimeEquals; la comparación
+    // directa filtraba la longitud y el primer byte distinto de la clave.
+    byte[] esperado = SHA256.HashData(Encoding.UTF8.GetBytes(clave));
+    byte[] recibido = SHA256.HashData(Encoding.UTF8.GetBytes(context.Request.Headers["X-Api-Key"].ToString()));
+    if (!CryptographicOperations.FixedTimeEquals(esperado, recibido))
     {
         context.Response.StatusCode = StatusCodes.Status401Unauthorized;
         await context.Response.WriteAsync("X-Api-Key inválida.");
@@ -121,7 +155,7 @@ app.MapGet("/api/sync/pull", (string? sucursal, string? desde, string? tipo) =>
         app.Logger.LogError(ex, "Error al leer la sincronización.");
         return ErrorServidor("No se pudo leer la sincronización.");
     }
-});
+}).RequireRateLimiting("por-ip");
 
 app.MapPost("/api/sync/push", async (HttpContext context) =>
 {
@@ -171,7 +205,7 @@ app.MapPost("/api/sync/push", async (HttpContext context) =>
     {
         uow?.Dispose();
     }
-});
+}).RequireRateLimiting("por-ip");
 
 app.Run();
 

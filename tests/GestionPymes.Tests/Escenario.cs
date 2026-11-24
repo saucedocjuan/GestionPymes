@@ -36,6 +36,7 @@ internal sealed class Escenario : IDisposable
     public ContabilidadService Contabilidad { get; }
     public TesoreriaService Tesoreria { get; }
     public BackupService Backup { get; }
+    public SincronizacionService Sincronizacion { get; }
 
     public Escenario()
     {
@@ -55,6 +56,7 @@ internal sealed class Escenario : IDisposable
         Contabilidad = new ContabilidadService(UoW, Sesion, Reloj);
         Tesoreria = new TesoreriaService(UoW, Sesion, Reloj);
         Backup = new BackupService(UoW, Sesion, Reloj);
+        Sincronizacion = new SincronizacionService(UoW, Sesion, Reloj);
         Iniciar(Rol.Administrador);
     }
 

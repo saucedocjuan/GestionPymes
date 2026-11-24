@@ -12,4 +12,9 @@ public sealed class Usuario : Entity
     public bool Activo { get; set; } = true;
     public bool DebeCambiarPassword { get; set; }
     public DateTime? UltimoAcceso { get; set; }
+
+    // SEC-02: estado de bloqueo temporal tras intentos fallidos de inicio de sesión.
+    public int IntentosFallidos { get; set; }
+    public DateTime? BloqueadoHasta { get; set; }
+    public DateTime? UltimoIntentoFallido { get; set; }
 }

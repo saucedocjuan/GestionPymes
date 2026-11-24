@@ -1,4 +1,4 @@
-# Gestión PYME (v0.3.1)
+# Gestión PYME (v0.4.0)
 
 Aplicación de gestión para PYMEs en **WinForms .NET 8 + PostgreSQL**. Una sola
 aplicación soportada; la versión anterior y el ejecutable SQLite fueron eliminados.
@@ -53,14 +53,17 @@ evitar divergencias. Ver `docs/INSTALACION.md` y `docs/ARQUITECTURA_V3.md`.
 ## Verificación real
 
 - Build de los 8 proyectos: **0 errores, 0 advertencias** (`TreatWarningsAsErrors`).
-- Tests unitarios: **30/30**.
+- Tests unitarios: **42/42**.
 - Smoke + QA E2E de UI: **28 líneas PASS** = 20 controles instanciados y
   8 aserciones funcionales (`RESULTADO: OK`).
-- Check manual contra PostgreSQL: **22/22** (`RESULTADO BD: OK`), incluye
-  migraciones, índice único de asientos, seed del administrador, locks, rollback,
-  numeración, `pg_dump` y `pg_restore`. No corre en CI.
+- Check manual contra PostgreSQL: **34/34** (`RESULTADO BD: OK`, repetible),
+  incluye migraciones 001–006, balance contable, identidad normalizada, FKs,
+  seed del administrador, locks, rollback, numeración, `pg_dump` y `pg_restore`.
+  No corre en CI.
 - API self-contained: **401** sin `X-Api-Key`, **503** sin `GESTIONPYMES_DB`,
-  **200** en pull/push y fallo de arranque con BD inválida. Smoke en CI.
+  **429** tras 30 intentos y fallo de arranque con BD inválida
+  (`RESULTADO API: OK`). El smoke corre en CI; pull/push con BD real quedan
+  como verificación manual y no se afirma aquí un 200.
 
 ## Límites honestos
 
@@ -70,8 +73,13 @@ evitar divergencias. Ver `docs/INSTALACION.md` y `docs/ARQUITECTURA_V3.md`.
 - La sincronización no resuelve conflictos de edición simultánea de la misma fila
   y **no es incremental**: cada bajada trae el catálogo completo (`desde` no
   filtra). Los lotes no se descuentan automáticamente al facturar.
-- Ver `docs/AUDITORIA.md`: el informe audita el commit `8ba8dbc` y la sección 7
-  registra qué se corrigió en `0.3.1`. Quedan hallazgos P1/P2 abiertos.
+- Ver `docs/AUDITORIA.md`: el informe audita el commit `8ba8dbc`; las secciones 7
+  y 8 registran `0.3.1` y `0.4.0`. El lockout, los permisos en servicios, el
+  ajuste por arqueo, la morosidad con fecha de corte y la UI no bloqueante ya
+  están corregidos y verificados.
+- El backup programado es un temporizador de la app: **sólo corre con la
+  aplicación abierta**. Para copias con la app cerrada use el Programador de
+  Windows o el respaldo manual.
 - El auto-update prepara los archivos; reemplazar el EXE en uso requiere reinicio.
 - No hay firma de código, MSI ni prueba de carga multiusuario sostenida.
 - Los libros IVA son exportables para el contador, no una DDJJ oficial.

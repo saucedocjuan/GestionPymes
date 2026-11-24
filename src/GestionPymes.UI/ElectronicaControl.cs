@@ -100,7 +100,7 @@ public sealed class ElectronicaControl : UserControl
     private void Refrescar()
     {
         _comprobantes.Clear();
-        var comprobantes = _app.UoW.ComprobantesFE.Listar()
+        var comprobantes = _app.Electronica.Listar()
             .OrderByDescending(c => c.Fecha).ThenByDescending(c => c.Id).ToList();
         foreach (var comprobante in comprobantes) _comprobantes[comprobante.Id] = comprobante;
 

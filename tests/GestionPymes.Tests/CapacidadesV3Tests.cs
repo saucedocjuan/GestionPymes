@@ -227,6 +227,7 @@ public class CapacidadesV3Tests
     {
         public int Creados { get; private set; }
         public int Verificados { get; private set; }
+        public int Restaurados { get; private set; }
 
         public string Crear(string? archivo = null, int timeoutSegundos = 120)
         {
@@ -235,5 +236,7 @@ public class CapacidadesV3Tests
         }
 
         public void Verificar(string archivo) => Verificados++;
+
+        public void Restaurar(string archivo, int timeoutSegundos = 600) => Restaurados++;
     }
 }

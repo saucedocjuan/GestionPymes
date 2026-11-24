@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Drawing;
 using System.Windows.Forms;
+using GestionPymes.Domain;
 using GestionPymes.Domain.Entities;
 using GestionPymes.UI.Impresion;
 
@@ -131,9 +132,23 @@ public sealed class FacturasControl : UserControl
     {
         var factura = SeleccionadaPorId();
         if (factura == null) { MessageBox.Show("Seleccione una factura.", "Facturación", MessageBoxButtons.OK, MessageBoxIcon.Information); return; }
-        Resultado(cual == "cobrar"
-            ? _app.Facturas.MarcarPagada(factura.Id, "Efectivo")
-            : _app.Facturas.Anular(factura.Id), cual == "cobrar" ? "Factura cobrada." : "Factura anulada.");
+        // AUD-09: el cobro pasa por CuentaService, con imputación y medio de pago,
+        // en lugar del movimiento legacy sin AplicacionCuenta.
+        if (cual == "cobrar")
+        {
+            decimal pendiente = _app.Cuentas.Pendiente(TipoCuenta.Cliente, factura.Id);
+            if (pendiente <= 0m)
+            {
+                MessageBox.Show("La factura no tiene saldo pendiente.", "Facturación",
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            Resultado(_app.Cuentas.RegistrarCobro(factura.ClienteId, pendiente, MedioPago.Efectivo,
+                "Cobro de factura " + factura.Numero, new[] { (factura.Id, pendiente) }),
+                "Factura cobrada.");
+            return;
+        }
+        Resultado(_app.Facturas.Anular(factura.Id), "Factura anulada.");
     }
 
     private void Resultado(Application.Abstractions.Result resultado, string mensaje)

@@ -12,13 +12,24 @@ public sealed class CuentaService : ServicioBase
 
     public IReadOnlyList<MovimientoCuenta> Listar(TipoCuenta tipo, int? entidadId = null,
         DateTime? desde = null, DateTime? hasta = null) =>
+        !Autorizar(Modulo.Cuentas, Accion.Leer) ? Array.Empty<MovimientoCuenta>() :
         UoW.MovimientosCuenta.Listar()
             .Where(m => m.Tipo == tipo && (!entidadId.HasValue || m.EntidadId == entidadId.Value))
             .Where(m => !desde.HasValue || m.Fecha.Date >= desde.Value.Date)
             .Where(m => !hasta.HasValue || m.Fecha < hasta.Value.Date.AddDays(1))
             .OrderByDescending(m => m.Fecha).ThenByDescending(m => m.Id).ToList();
 
-    public decimal Saldo(TipoCuenta tipo, int entidadId) => MovimientosHelper.Saldo(UoW, tipo, entidadId);
+    public decimal Saldo(TipoCuenta tipo, int entidadId) => Autorizar(Modulo.Cuentas, Accion.Leer)
+        ? MovimientosHelper.Saldo(UoW, tipo, entidadId) : 0m;
+
+    /// <summary>Saldo pendiente de una factura o compra, para cobros/pagos desde la UI.</summary>
+    public decimal Pendiente(TipoCuenta tipo, int comprobanteId)
+    {
+        if (!Autorizar(Modulo.Cuentas, Accion.Leer)) return 0m;
+        return tipo == TipoCuenta.Cliente
+            ? UoW.Facturas.Obtener(comprobanteId) is { } factura ? PendienteFactura(factura) : 0m
+            : UoW.Compras.Obtener(comprobanteId) is { } compra ? PendienteCompra(compra) : 0m;
+    }
 
     public Result Registrar(TipoCuenta tipo, int entidadId, decimal monto, string concepto, string formaPago,
         bool esCredito, string? comprobante = null)
@@ -53,40 +64,42 @@ public sealed class CuentaService : ServicioBase
         IReadOnlyList<(int compraId, decimal monto)> aplicaciones) =>
         RegistrarImputado(TipoCuenta.Proveedor, proveedorId, monto, medio, concepto, aplicaciones);
 
-    public IReadOnlyList<Vencimiento> Vencimientos(TipoCuenta tipo)
+    /// <summary>Vencimientos por comprobante; <paramref name="hasta"/> fija la fecha de corte (AUD-06).</summary>
+    public IReadOnlyList<Vencimiento> Vencimientos(TipoCuenta tipo, DateTime? hasta = null)
     {
         var autorizacion = Autorizar(Modulo.Cuentas, Accion.Leer);
         if (!autorizacion) return Array.Empty<Vencimiento>();
 
+        DateTime referencia = (hasta ?? Reloj.Hoy).Date;
         int dias = DiasVencimiento;
         var resultado = new List<Vencimiento>();
 
         if (tipo == TipoCuenta.Cliente)
         {
             var nombres = UoW.Clientes.Listar().ToDictionary(c => c.Id, c => c.RazonSocial);
-            foreach (var factura in UoW.Facturas.Listar())
+            foreach (var factura in UoW.Facturas.Listar().Where(f => f.Fecha.Date <= referencia))
             {
-                decimal pendiente = PendienteFactura(factura);
+                decimal pendiente = PendienteFactura(factura, referencia);
                 if (pendiente <= 0) continue;
                 DateTime vencimiento = CalcularVencimiento(factura.Fecha, factura.Vencimiento, dias);
                 resultado.Add(new Vencimiento(TipoCuenta.Cliente, factura.ClienteId,
                     nombres.TryGetValue(factura.ClienteId, out var nombre) ? nombre : string.Empty,
-                    factura.Numero, R2(factura.Total), pendiente, vencimiento,
-                    Math.Max(0, (Reloj.Hoy - vencimiento).Days)));
+                    factura.Numero, factura.Id, R2(factura.Total), pendiente, vencimiento,
+                    Math.Max(0, (referencia - vencimiento).Days)));
             }
         }
         else
         {
             var nombres = UoW.Proveedores.Listar().ToDictionary(p => p.Id, p => p.RazonSocial);
-            foreach (var compra in UoW.Compras.Listar())
+            foreach (var compra in UoW.Compras.Listar().Where(c => c.Fecha.Date <= referencia))
             {
-                decimal pendiente = PendienteCompra(compra);
+                decimal pendiente = PendienteCompra(compra, referencia);
                 if (pendiente <= 0) continue;
                 DateTime vencimiento = CalcularVencimiento(compra.Fecha, compra.Vencimiento, dias);
                 resultado.Add(new Vencimiento(TipoCuenta.Proveedor, compra.ProveedorId,
                     nombres.TryGetValue(compra.ProveedorId, out var nombre) ? nombre : string.Empty,
-                    compra.Numero, R2(compra.Total), pendiente, vencimiento,
-                    Math.Max(0, (Reloj.Hoy - vencimiento).Days)));
+                    compra.Numero, compra.Id, R2(compra.Total), pendiente, vencimiento,
+                    Math.Max(0, (referencia - vencimiento).Days)));
             }
         }
 
@@ -96,13 +109,13 @@ public sealed class CuentaService : ServicioBase
             .ToList();
     }
 
-    public IReadOnlyList<Morosidad> Morosidad()
+    public IReadOnlyList<Morosidad> Morosidad(DateTime? hasta = null)
     {
         var autorizacion = Autorizar(Modulo.Cuentas, Accion.Leer);
         if (!autorizacion) return Array.Empty<Morosidad>();
 
-        var vencidos = Vencimientos(TipoCuenta.Cliente)
-            .Concat(Vencimientos(TipoCuenta.Proveedor))
+        var vencidos = Vencimientos(TipoCuenta.Cliente, hasta)
+            .Concat(Vencimientos(TipoCuenta.Proveedor, hasta))
             .Where(v => v.DiasAtraso > 0)
             .ToList();
 
@@ -262,23 +275,27 @@ public sealed class CuentaService : ServicioBase
         }
     }
 
-    private decimal PendienteFactura(Factura factura) =>
+    private decimal PendienteFactura(Factura factura, DateTime? hasta = null) =>
         factura.Estado == EstadoComprobante.Anulada
             ? 0m
             : R2(Math.Max(0m, factura.Total - Aplicado("Factura", factura.Id, factura.Numero,
-                TipoCuenta.Cliente, factura.ClienteId)));
+                TipoCuenta.Cliente, factura.ClienteId, hasta)));
 
-    private decimal PendienteCompra(Compra compra) =>
+    private decimal PendienteCompra(Compra compra, DateTime? hasta = null) =>
         compra.Estado == EstadoComprobante.Anulada
             ? 0m
             : R2(Math.Max(0m, compra.Total - Aplicado("Compra", compra.Id, compra.Numero,
-                TipoCuenta.Proveedor, compra.ProveedorId)));
+                TipoCuenta.Proveedor, compra.ProveedorId, hasta)));
 
     private decimal Aplicado(string tipoComprobante, int comprobanteId, string numero,
-        TipoCuenta tipo, int entidadId)
+        TipoCuenta tipo, int entidadId, DateTime? hasta = null)
     {
+        // AUD-06: con fecha de corte no se descuentan aplicaciones posteriores.
+        bool vigente(DateTime fecha) => !hasta.HasValue || fecha.Date <= hasta.Value.Date;
+
         var aplicaciones = UoW.AplicacionesCuenta.Listar()
-            .Where(a => a.TipoComprobante == tipoComprobante && a.ComprobanteId == comprobanteId)
+            .Where(a => a.TipoComprobante == tipoComprobante && a.ComprobanteId == comprobanteId
+                && vigente(a.Fecha))
             .ToList();
 
         decimal resultado;
@@ -287,13 +304,15 @@ public sealed class CuentaService : ServicioBase
         else
             resultado = UoW.MovimientosCuenta.Listar()
                 .Where(m => m.Tipo == tipo && m.EntidadId == entidadId
-                    && m.TipoComprobante == tipoComprobante && m.ComprobanteId == comprobanteId)
+                    && m.TipoComprobante == tipoComprobante && m.ComprobanteId == comprobanteId
+                    && vigente(m.Fecha))
                 .Sum(m => m.Aplicado);
 
         // Compatibilidad con cobros/pagos registrados antes de las imputaciones.
         resultado += UoW.MovimientosCuenta.Listar()
             .Where(m => m.Tipo == tipo && m.EntidadId == entidadId
-                && string.IsNullOrEmpty(m.TipoComprobante) && m.Comprobante == numero)
+                && string.IsNullOrEmpty(m.TipoComprobante) && m.Comprobante == numero
+                && vigente(m.Fecha))
             .Sum(m => tipo == TipoCuenta.Cliente ? m.Credito : m.Debito);
 
         return R2(resultado);
@@ -312,6 +331,7 @@ public abstract record VencimientoDatos
     public int EntidadId { get; init; }
     public string EntidadNombre { get; init; } = string.Empty;
     public string Comprobante { get; init; } = string.Empty;
+    public int ComprobanteId { get; init; }
     public decimal Importe { get; init; }
     public decimal Pendiente { get; init; }
     public DateTime Vencimiento { get; init; }
@@ -324,12 +344,13 @@ public sealed record Vencimiento : VencimientoDatos
     public Vencimiento() { }
 
     public Vencimiento(TipoCuenta tipo, int entidadId, string entidadNombre, string comprobante,
-        decimal importe, decimal pendiente, DateTime vencimiento, int diasAtraso)
+        int comprobanteId, decimal importe, decimal pendiente, DateTime vencimiento, int diasAtraso)
     {
         Tipo = tipo;
         EntidadId = entidadId;
         EntidadNombre = entidadNombre;
         Comprobante = comprobante;
+        ComprobanteId = comprobanteId;
         Importe = importe;
         Pendiente = pendiente;
         Vencimiento = vencimiento;

@@ -11,6 +11,7 @@ public sealed class ProductoService : ServicioBase
 
     public IReadOnlyList<Producto> Listar(string? filtro = null, bool soloStockBajo = false)
     {
+        if (!Autorizar(Modulo.Productos, Accion.Leer)) return Array.Empty<Producto>();
         var texto = (filtro ?? string.Empty).Trim();
         return UoW.Productos.Listar()
             .Where(p => texto.Length == 0
@@ -20,7 +21,7 @@ public sealed class ProductoService : ServicioBase
             .OrderBy(p => p.Nombre).ToList();
     }
 
-    public Producto? Obtener(int id) => UoW.Productos.Obtener(id);
+    public Producto? Obtener(int id) => Autorizar(Modulo.Productos, Accion.Leer) ? UoW.Productos.Obtener(id) : null;
 
     public Result Guardar(Producto producto)
     {

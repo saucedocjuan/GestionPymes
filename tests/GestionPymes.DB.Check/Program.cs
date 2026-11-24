@@ -21,7 +21,7 @@ void Verificar(string nombre, bool condicion)
 try
 {
     var aplicadas = MigradorEsquema.Aplicar(cadena);
-    Verificar("Migraciones iniciales disponibles", aplicadas.Count <= 3);
+    Verificar("Migraciones iniciales disponibles", aplicadas.Count <= 6);
 
     aplicadas = MigradorEsquema.Aplicar(cadena);
     Verificar("Migraciones idempotentes", aplicadas.Count == 0);
@@ -36,6 +36,49 @@ try
         using var integridad = new NpgsqlCommand(
             "SELECT COUNT(*) FROM public.schema_migrations WHERE nombre='003_integridad.sql'", conexion);
         Verificar("Migración de integridad registrada", Convert.ToInt32(integridad.ExecuteScalar()) == 1);
+
+        using var lockout = new NpgsqlCommand(
+            "SELECT COUNT(*) FROM public.schema_migrations WHERE nombre='004_lockout.sql'", conexion);
+        Verificar("Migración de bloqueo registrada", Convert.ToInt32(lockout.ExecuteScalar()) == 1);
+
+        using var balance = new NpgsqlCommand(
+            "SELECT COUNT(*) FROM public.schema_migrations WHERE nombre='005_balance.sql'", conexion);
+        Verificar("Migración de balance registrada", Convert.ToInt32(balance.ExecuteScalar()) == 1);
+
+        using var disparador = new NpgsqlCommand(
+            "SELECT COUNT(*) FROM pg_trigger WHERE tgname='trg_verificar_balance_asiento' " +
+            "AND tgrelid='public.asiento_items'::regclass AND NOT tgisinternal", conexion);
+        Verificar("Trigger de balance en asiento_items", Convert.ToInt32(disparador.ExecuteScalar()) == 1);
+
+        using var endurecimiento = new NpgsqlCommand(
+            "SELECT COUNT(*) FROM public.schema_migrations WHERE nombre='006_endurecimiento.sql'", conexion);
+        Verificar("Migración de endurecimiento registrada", Convert.ToInt32(endurecimiento.ExecuteScalar()) == 1);
+
+        using var indicesNormalizados = new NpgsqlCommand(
+            "SELECT COUNT(*) FROM pg_indexes WHERE schemaname='public' AND indexname=ANY(@nombres)", conexion);
+        indicesNormalizados.Parameters.AddWithValue("@nombres", new[]
+        {
+            "ux_clientes_documento_norm", "ux_proveedores_documento_norm", "ux_productos_codigo_norm",
+            "ux_usuarios_nombre_norm", "ux_depositos_codigo_norm"
+        });
+        Verificar("Índices de identidad normalizada", Convert.ToInt32(indicesNormalizados.ExecuteScalar()) == 5);
+
+        using var foreignKeys = new NpgsqlCommand(
+            "SELECT COUNT(*) FROM pg_constraint WHERE conname=ANY(@nombres)", conexion);
+        foreignKeys.Parameters.AddWithValue("@nombres", new[]
+        {
+            "fk_movimientos_stock_deposito", "fk_movimientos_stock_lote"
+        });
+        Verificar("FKs de depósito y lote en stock", Convert.ToInt32(foreignKeys.ExecuteScalar()) == 2);
+
+        using var columnasLockout = new NpgsqlCommand(
+            "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='public' " +
+            "AND table_name='usuarios' AND column_name=ANY(@nombres)", conexion);
+        columnasLockout.Parameters.AddWithValue("@nombres", new[]
+        {
+            "intentos_fallidos", "bloqueado_hasta", "ultimo_intento_fallido"
+        });
+        Verificar("Columnas de bloqueo en usuarios", Convert.ToInt32(columnasLockout.ExecuteScalar()) == 3);
 
         using var indice = new NpgsqlCommand(
             "SELECT COUNT(*) FROM pg_indexes WHERE schemaname='public' AND indexname='ux_asientos_origen'", conexion);
@@ -76,15 +119,17 @@ try
     bool rechazo = false;
     try { MigradorEsquema.Aplicar(cadena); }
     catch (InvalidOperationException ex) { rechazo = ex.Message.Contains("cambió", StringComparison.OrdinalIgnoreCase); }
-    Verificar("Checksum rechaza migraciones modificadas", rechazo);
-    using (var conexion = new NpgsqlConnection(cadena))
+    finally
     {
+        // P-17: restaurar siempre, incluso si la verificación lanza otra excepción.
+        using var conexion = new NpgsqlConnection(cadena);
         conexion.Open();
         using var restaurar = new NpgsqlCommand(
             "UPDATE public.schema_migrations SET checksum=@checksum WHERE nombre='001_inicial.sql'", conexion);
         restaurar.Parameters.AddWithValue("@checksum", checksumOriginal);
         restaurar.ExecuteNonQuery();
     }
+    Verificar("Checksum rechaza migraciones modificadas", rechazo);
 
     // ARQ-01: el índice único rechaza un segundo asiento del mismo comprobante.
     string sufijo = Guid.NewGuid().ToString("N")[..8];
@@ -109,6 +154,98 @@ try
         finally { limpiar.ExecuteNonQuery(); }
         Verificar("Asiento duplicado rechazado por índice único", duplicadoRechazado);
     }
+
+    // ARQ-06: el trigger diferido acepta asientos balanceados y rechaza los que no lo están.
+    bool balanceAceptado = false;
+    using (var conexion = new NpgsqlConnection(cadena))
+    {
+        conexion.Open();
+        using var transaccion = conexion.BeginTransaction();
+        try
+        {
+            using var asiento = new NpgsqlCommand(
+                "INSERT INTO public.asientos(fecha,numero,origen,origen_id) " +
+                "VALUES(CURRENT_DATE,@n,'CheckBalance',999998) RETURNING id", conexion, transaccion);
+            asiento.Parameters.AddWithValue("@n", "BAL-" + sufijo);
+            int id = Convert.ToInt32(asiento.ExecuteScalar()!);
+            foreach (var (debito, credito) in new[] { (100m, 0m), (0m, 100m) })
+            {
+                using var item = new NpgsqlCommand(
+                    "INSERT INTO public.asiento_items(asiento_id,cuenta,debito,credito) " +
+                    "VALUES(@id,'Prueba',@d,@c)", conexion, transaccion);
+                item.Parameters.AddWithValue("@id", id);
+                item.Parameters.AddWithValue("@d", debito);
+                item.Parameters.AddWithValue("@c", credito);
+                item.ExecuteNonQuery();
+            }
+            transaccion.Commit();
+            balanceAceptado = true;
+        }
+        catch (Exception) { try { transaccion.Rollback(); } catch (InvalidOperationException) { } }
+    }
+    Verificar("Asiento balanceado aceptado por PostgreSQL", balanceAceptado);
+
+    bool balanceRechazado = false;
+    using (var conexion = new NpgsqlConnection(cadena))
+    {
+        conexion.Open();
+        using var transaccion = conexion.BeginTransaction();
+        try
+        {
+            using var asiento = new NpgsqlCommand(
+                "INSERT INTO public.asientos(fecha,numero,origen,origen_id) " +
+                "VALUES(CURRENT_DATE,@n,'CheckBalance',999997) RETURNING id", conexion, transaccion);
+            asiento.Parameters.AddWithValue("@n", "DESBAL-" + sufijo);
+            int id = Convert.ToInt32(asiento.ExecuteScalar()!);
+            using var item = new NpgsqlCommand(
+                "INSERT INTO public.asiento_items(asiento_id,cuenta,debito,credito) " +
+                "VALUES(@id,'Prueba',100,0)", conexion, transaccion);
+            item.Parameters.AddWithValue("@id", id);
+            item.ExecuteNonQuery();
+            transaccion.Commit();
+        }
+        catch (PostgresException ex) when (ex.SqlState == "P0001") { balanceRechazado = true; }
+        finally { try { transaccion.Rollback(); } catch (InvalidOperationException) { } }
+    }
+    Verificar("Asiento desbalanceado rechazado por PostgreSQL", balanceRechazado);
+
+    using (var conexion = new NpgsqlConnection(cadena))
+    {
+        conexion.Open();
+        using var limpiar = new NpgsqlCommand(
+            "DELETE FROM public.asientos WHERE origen='CheckBalance'", conexion);
+        limpiar.ExecuteNonQuery();
+    }
+
+    // P-14: "COD" y " COD " deben ser el mismo producto.
+    string codigoNormalizado = "NORM-" + Guid.NewGuid().ToString("N")[..8];
+    bool duplicadoNormalizadoRechazado = false;
+    using (var conexion = new NpgsqlConnection(cadena))
+    {
+        conexion.Open();
+        using var crear = new NpgsqlCommand(
+            "INSERT INTO public.productos(codigo,nombre,precio_venta,alicuota_iva) " +
+            "VALUES(@codigo,'Normalización',100,21)", conexion);
+        crear.Parameters.AddWithValue("@codigo", codigoNormalizado);
+        crear.ExecuteNonQuery();
+        try
+        {
+            using var duplicado = new NpgsqlCommand(
+                "INSERT INTO public.productos(codigo,nombre,precio_venta,alicuota_iva) " +
+                "VALUES(@codigo,'Normalización 2',100,21)", conexion);
+            duplicado.Parameters.AddWithValue("@codigo", " " + codigoNormalizado + " ");
+            duplicado.ExecuteNonQuery();
+        }
+        catch (PostgresException ex) when (ex.SqlState == "23505") { duplicadoNormalizadoRechazado = true; }
+        finally
+        {
+            using var limpiar = new NpgsqlCommand(
+                "DELETE FROM public.productos WHERE btrim(codigo)=@codigo", conexion);
+            limpiar.Parameters.AddWithValue("@codigo", codigoNormalizado);
+            limpiar.ExecuteNonQuery();
+        }
+    }
+    Verificar("Identidad normalizada rechaza espacios", duplicadoNormalizadoRechazado);
 
     // SEC-01: renombrar el administrador no debe hacer reaparecer 'admin'.
     string renombrado = "admin_qa_" + sufijo;
@@ -143,13 +280,28 @@ try
     var sesion = new SesionActual();
     IClock reloj = new RelojSistema();
     IPasswordHasher hasher = new PasswordHasher();
-    var app = new ServiciosAppAdapter(uow, sesion, reloj);
-    _ = hasher; // el seed ya se hizo en MigradorEsquema
+    var app = new ServiciosAppAdapter(uow, sesion, reloj, hasher);
+
+    // Dejar la cuenta inicial en su estado conocido para que el check sea repetible.
+    var (saltSemilla, hashSemilla) = hasher.Crear("Admin1234!");
+    using (var conexion = new NpgsqlConnection(cadena))
+    {
+        conexion.Open();
+        using var reiniciar = new NpgsqlCommand(
+            "UPDATE public.usuarios SET password_hash=@hash, salt=@salt, " +
+            "debe_cambiar_password=TRUE, activo=TRUE WHERE lower(nombre_usuario)='admin'", conexion);
+        reiniciar.Parameters.AddWithValue("@hash", hashSemilla);
+        reiniciar.Parameters.AddWithValue("@salt", saltSemilla);
+        reiniciar.ExecuteNonQuery();
+    }
 
     var admin = uow.Usuarios.Listar().FirstOrDefault(u => u.NombreUsuario == "admin");
     Verificar("Seed idempotente del administrador", admin != null && admin.DebeCambiarPassword);
     if (admin == null) throw new InvalidOperationException("No se sembró el administrador.");
     sesion.Iniciar(admin);
+    var cambioClave = app.Usuarios.CambiarMiPassword("Admin1234!", "Check1234!", "Check1234!");
+    Verificar("Cambio de clave temporal desbloquea servicios", cambioClave.Exito);
+    if (!cambioClave.Exito) throw new InvalidOperationException(cambioClave.Error);
 
     var cliente = new Cliente { RazonSocial = "Cliente BD Check " + Guid.NewGuid().ToString("N")[..6], Documento = "BD-" + Guid.NewGuid().ToString("N")[..8] };
     Verificar("Alta de cliente en PostgreSQL", app.Clientes.Guardar(cliente) && cliente.Id > 0);
@@ -190,6 +342,35 @@ try
         }
         finally { try { File.Delete(archivo); } catch (IOException) { } }
     }
+
+    // P-18: dejar la base de prueba como estaba; el backup ya validó los IDs.
+    uow.Dispose();
+    using (var conexion = new NpgsqlConnection(cadena))
+    {
+        conexion.Open();
+        using var limpieza = conexion.BeginTransaction();
+        void Borrar(string sql, int id)
+        {
+            using var comando = new NpgsqlCommand(sql, conexion, limpieza);
+            comando.Parameters.AddWithValue("@id", id);
+            comando.ExecuteNonQuery();
+        }
+        Borrar("DELETE FROM public.movimientos_cuenta WHERE tipo='Cliente' AND entidad_id=@id", cliente.Id);
+        Borrar("DELETE FROM public.comprobantes_fe WHERE factura_id=@id", factura.Id);
+        Borrar("DELETE FROM public.facturas WHERE id=@id", factura.Id);
+        Borrar("DELETE FROM public.movimientos_stock WHERE producto_id=@id", producto.Id);
+        Borrar("DELETE FROM public.lotes WHERE producto_id=@id", producto.Id);
+        Borrar("DELETE FROM public.productos WHERE id=@id", producto.Id);
+        Borrar("DELETE FROM public.clientes WHERE id=@id", cliente.Id);
+        limpieza.Commit();
+    }
+    using (var conexion = new NpgsqlConnection(cadena))
+    {
+        conexion.Open();
+        using var comprobar = new NpgsqlCommand("SELECT COUNT(*) FROM public.clientes WHERE id=@id", conexion);
+        comprobar.Parameters.AddWithValue("@id", cliente.Id);
+        Verificar("Datos de prueba limpiados", Convert.ToInt32(comprobar.ExecuteScalar()) == 0);
+    }
 }
 catch (Exception ex)
 {
@@ -202,9 +383,10 @@ return fallos == 0 ? 0 : 1;
 
 /// <summary>Composición mínima equivalente a ServiciosApp para la prueba de integración.</summary>
 internal sealed class ServiciosAppAdapter(
-    IUnitOfWork uow, SesionActual sesion, IClock reloj)
+    IUnitOfWork uow, SesionActual sesion, IClock reloj, IPasswordHasher hasher)
 {
     public ClienteService Clientes { get; } = new(uow, sesion, reloj);
     public ProductoService Productos { get; } = new(uow, sesion, reloj);
     public FacturaService Facturas { get; } = new(uow, sesion, reloj);
+    public UsuarioService Usuarios { get; } = new(uow, sesion, reloj, hasher);
 }

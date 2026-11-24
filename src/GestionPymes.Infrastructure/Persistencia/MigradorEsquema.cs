@@ -16,6 +16,11 @@ public static class MigradorEsquema
         using var conexion = new NpgsqlConnection(cadenaConexion);
         conexion.Open();
 
+        // P-15: las migraciones históricas no califican todas sus tablas.
+        // Fijar el search_path en la conexión evita dos esquemas de control.
+        using (var esquema = new NpgsqlCommand("SET search_path = public", conexion))
+            esquema.ExecuteNonQuery();
+
         using (var crear = new NpgsqlCommand(
             "CREATE TABLE IF NOT EXISTS public.schema_migrations (" +
             "nombre TEXT PRIMARY KEY, checksum TEXT NOT NULL, aplicada_en TIMESTAMPTZ NOT NULL DEFAULT now())", conexion))
@@ -27,6 +32,25 @@ public static class MigradorEsquema
             string sql = Leer(recurso);
             string checksum = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(sql)));
             string nombre = recurso[Prefijo.Length..];
+
+            // P-12: no reescribimos 001 (su checksum ya está publicado), pero
+            // detectamos un esquema previo sin registrar antes de crear nada.
+            if (nombre == "001_inicial.sql")
+            {
+                using var registrada = new NpgsqlCommand(
+                    "SELECT 1 FROM public.schema_migrations WHERE nombre='001_inicial.sql'", conexion);
+                if (registrada.ExecuteScalar() == null)
+                {
+                    using var precheck = new NpgsqlCommand(
+                        "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='public' " +
+                        "AND table_name=ANY(@tablas)", conexion);
+                    precheck.Parameters.AddWithValue("@tablas", new[] { "clientes", "productos", "facturas", "usuarios" });
+                    if (Convert.ToInt32(precheck.ExecuteScalar()) > 0)
+                        throw new InvalidOperationException(
+                            "Existe un esquema previo sin registrar 001_inicial.sql. " +
+                            "No se puede aplicar la migración de forma segura: regularice schema_migrations manualmente.");
+                }
+            }
 
             using (var consulta = new NpgsqlCommand(
                 "SELECT checksum FROM public.schema_migrations WHERE nombre=@nombre", conexion))

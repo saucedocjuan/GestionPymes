@@ -11,6 +11,7 @@ namespace GestionPymes.Infrastructure.Persistencia;
 /// </summary>
 public sealed class UnidadDeTrabajoMemoria : IUnitOfWork
 {
+    private const int VersionSnapshot = 1;
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
     private readonly string _archivo;
     private readonly object _cerrojo = new();
@@ -115,11 +116,29 @@ public sealed class UnidadDeTrabajoMemoria : IUnitOfWork
         }
     }
 
+    /// <summary>Informativo: snapshot descartado por JSON corrupto o versión desconocida.</summary>
+    public string? ErrorCarga { get; private set; }
+
     private void CargarOSembrar()
     {
         if (File.Exists(_archivo))
         {
-            var datos = JsonSerializer.Deserialize<Snapshot>(File.ReadAllText(_archivo), JsonOptions);
+            Snapshot? datos;
+            try
+            {
+                datos = JsonSerializer.Deserialize<Snapshot>(File.ReadAllText(_archivo), JsonOptions);
+                if (datos != null && datos.Version != VersionSnapshot)
+                    throw new NotSupportedException(
+                        $"Versión de snapshot {datos.Version}; esta aplicación entiende la {VersionSnapshot}.");
+            }
+            catch (Exception ex) when (ex is JsonException or IOException or NotSupportedException or FormatException)
+            {
+                string respaldo = _archivo + ".bak-" + DateTime.Now.ToString("yyyyMMddHHmmss");
+                try { File.Copy(_archivo, respaldo, overwrite: false); } catch (IOException) { }
+                ErrorCarga = "El archivo local estaba dañado o es de otra versión. " +
+                             "Se guardó una copia en " + respaldo + " y se inició con datos nuevos.";
+                datos = null;
+            }
             if (datos != null)
             {
                 _clientes.Cargar(datos.Clientes ?? new());
@@ -178,6 +197,7 @@ public sealed class UnidadDeTrabajoMemoria : IUnitOfWork
 
     private sealed class Snapshot
     {
+        public int Version { get; set; } = VersionSnapshot;
         public List<Cliente> Clientes { get; set; } = new();
         public List<Proveedor> Proveedores { get; set; } = new();
         public List<Producto> Productos { get; set; } = new();

@@ -11,7 +11,10 @@ namespace GestionPymes.Infrastructure.Backup;
 public sealed class RespaldadorPostgres(string cadenaConexion, string? directorioBinarios = null) : IRespaldador
 {
     private readonly NpgsqlConnectionStringBuilder _cadena = new(cadenaConexion);
-    private readonly string _bin = directorioBinarios ?? EncontrarBinarios();
+    private string? _bin;
+
+    // P-05: resolver los binarios al usarlos, no al construir el compositor de la UI.
+    private string Bin => _bin ??= directorioBinarios ?? EncontrarBinarios();
 
     public string ArchivoDump => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "GestionPymes", "respaldos");
@@ -19,9 +22,13 @@ public sealed class RespaldadorPostgres(string cadenaConexion, string? directori
     /// <summary>Crea un backup binario (.dump). Devuelve la ruta generada.</summary>
     public string Crear(string? archivo = null, int timeoutSegundos = 120)
     {
-        Directory.CreateDirectory(ArchivoDump);
         archivo ??= Path.Combine(ArchivoDump, $"gestionpymes-{DateTime.Now:yyyyMMdd-HHmmss}.dump");
+        string directorio = Path.GetDirectoryName(Path.GetFullPath(archivo))!;
+        Directory.CreateDirectory(directorio);
         ValidarConexion();
+
+        // P-06: pg_dump escribe en .partial y sólo se promociona si terminó bien.
+        string parcial = archivo + ".partial";
         var args = new List<string>
         {
             "--host", _cadena.Host!,
@@ -30,18 +37,34 @@ public sealed class RespaldadorPostgres(string cadenaConexion, string? directori
             "--dbname", _cadena.Database!,
             "--format=custom",
             "--no-password",
-            "--file", archivo
+            "--file", parcial
         };
-        Ejecutar("pg_dump", args, timeoutSegundos);
-        if (!File.Exists(archivo) || new FileInfo(archivo).Length == 0)
-            throw new InvalidOperationException("pg_dump terminó pero no generó un archivo válido.");
+        try
+        {
+            Ejecutar("pg_dump", args, timeoutSegundos);
+            if (!File.Exists(parcial) || new FileInfo(parcial).Length == 0)
+                throw new InvalidOperationException("pg_dump terminó pero no generó un archivo válido.");
+            Verificar(parcial);
+            File.Move(parcial, archivo, overwrite: true);
+        }
+        catch
+        {
+            try { File.Delete(parcial); } catch (IOException) { }
+            throw;
+        }
         return archivo;
     }
 
-    /// <summary>Verifica que el dump sea legible usando la herramienta oficial.</summary>
+    /// <summary>Verifica la cabecera del dump y su índice con la herramienta oficial.</summary>
     public void Verificar(string archivo)
     {
         if (!File.Exists(archivo)) throw new FileNotFoundException("No se encontró el respaldo.", archivo);
+        using (var lectura = File.OpenRead(archivo))
+        {
+            Span<byte> cabecera = stackalloc byte[5];
+            if (lectura.Read(cabecera) != 5 || System.Text.Encoding.ASCII.GetString(cabecera) != "PGDMP")
+                throw new InvalidDataException("El archivo no es un dump binario de PostgreSQL.");
+        }
         Ejecutar("pg_restore", new[] { "--list", archivo }, 60);
     }
 
@@ -65,7 +88,7 @@ public sealed class RespaldadorPostgres(string cadenaConexion, string? directori
 
     private void Ejecutar(string herramienta, IReadOnlyList<string> argumentos, int timeoutSegundos)
     {
-        string ejecutable = Path.Combine(_bin, herramienta + (OperatingSystem.IsWindows() ? ".exe" : string.Empty));
+        string ejecutable = Path.Combine(Bin, herramienta + (OperatingSystem.IsWindows() ? ".exe" : string.Empty));
         if (!File.Exists(ejecutable))
             throw new FileNotFoundException(
                 $"No se encontró {ejecutable}. Instale las herramientas de cliente de PostgreSQL " +
@@ -82,13 +105,18 @@ public sealed class RespaldadorPostgres(string cadenaConexion, string? directori
         if (!string.IsNullOrEmpty(_cadena.Password)) inicio.Environment["PGPASSWORD"] = _cadena.Password;
 
         using var proceso = Process.Start(inicio) ?? throw new InvalidOperationException("No se pudo iniciar " + herramienta);
-        string error = proceso.StandardError.ReadToEnd();
-        string salida = proceso.StandardOutput.ReadToEnd();
+
+        // P-04: ambas pipes se leen en paralelo; leer stderr primero puede
+        // bloquear al hijo escribiendo stdout y hacer ineficaz el timeout.
+        var tareaSalida = proceso.StandardOutput.ReadToEndAsync();
+        var tareaError = proceso.StandardError.ReadToEndAsync();
         if (!proceso.WaitForExit(timeoutSegundos * 1000))
         {
             try { proceso.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
             throw new TimeoutException($"{herramienta} superó el límite de {timeoutSegundos} segundos y fue cancelado.");
         }
+        string salida = tareaSalida.GetAwaiter().GetResult();
+        string error = tareaError.GetAwaiter().GetResult();
         if (proceso.ExitCode != 0)
             throw new InvalidOperationException($"{herramienta} falló ({proceso.ExitCode}): {error}{Environment.NewLine}{salida}");
     }
@@ -101,23 +129,38 @@ public sealed class RespaldadorPostgres(string cadenaConexion, string? directori
             throw new InvalidOperationException("La cadena de conexión incompleta no permite hacer respaldos.");
     }
 
+    /// <summary>
+    /// P-05: prioriza GESTIONPYMES_PG_BIN, busca en PATH y luego en la carpeta
+    /// estándar de PostgreSQL. Nunca lanza al construir el objeto.
+    /// </summary>
     private static string EncontrarBinarios()
     {
         string? configurado = Environment.GetEnvironmentVariable("GESTIONPYMES_PG_BIN");
-        if (!string.IsNullOrWhiteSpace(configurado)) return configurado.Trim();
+        if (!string.IsNullOrWhiteSpace(configurado) && Directory.Exists(configurado.Trim()))
+            return configurado.Trim();
+
+        string exe = OperatingSystem.IsWindows() ? "pg_dump.exe" : "pg_dump";
+        string? enPath = (Environment.GetEnvironmentVariable("PATH") ?? string.Empty)
+            .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(dir => Path.Combine(dir, exe))
+            .FirstOrDefault(File.Exists);
+        if (enPath != null) return Path.GetDirectoryName(enPath)!;
 
         if (OperatingSystem.IsWindows())
         {
-            string families = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
-            string? encontrado = Directory.Exists(families)
-                ? Directory.GetDirectories(Path.Combine(families, "PostgreSQL"))
+            string postgres = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "PostgreSQL");
+            if (Directory.Exists(postgres))
+            {
+                string? encontrado = Directory.GetDirectories(postgres)
                     .Select(d => Path.Combine(d, "bin"))
-                    .Where(Directory.Exists)
+                    .Where(d => File.Exists(Path.Combine(d, exe)))
                     .OrderByDescending(d => d, StringComparer.OrdinalIgnoreCase)
-                    .FirstOrDefault()
-                : null;
-            if (encontrado != null) return encontrado;
+                    .FirstOrDefault();
+                if (encontrado != null) return encontrado;
+            }
+            return string.Empty;
         }
-        return "/usr/bin";
+        return File.Exists("/usr/bin/" + exe) ? "/usr/bin" : string.Empty;
     }
 }

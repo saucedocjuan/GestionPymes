@@ -5,4 +5,5 @@ public interface IRespaldador
 {
     string Crear(string? archivo = null, int timeoutSegundos = 120);
     void Verificar(string archivo);
+    void Restaurar(string archivo, int timeoutSegundos = 600);
 }

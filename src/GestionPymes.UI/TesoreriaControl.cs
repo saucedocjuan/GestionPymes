@@ -12,6 +12,9 @@ public sealed class TesoreriaControl : UserControl
     private readonly ServiciosApp _app;
     private readonly DataGridView _grillaCajas = NuevaGrilla();
     private readonly DataGridView _grillaMovimientos = NuevaGrilla();
+    private readonly DataGridView _grillaArqueos = NuevaGrilla();
+    private readonly DataGridView _grillaBancos = NuevaGrilla();
+    private readonly DataGridView _grillaTarjetas = NuevaGrilla();
 
     public TesoreriaControl(ServiciosApp app)
     {
@@ -42,7 +45,12 @@ public sealed class TesoreriaControl : UserControl
             Dock = DockStyle.Fill, Orientation = Orientation.Horizontal, SplitterDistance = 190, BackColor = Color.White
         };
         split.Panel1.Controls.Add(PanelGrilla(_grillaCajas, "Cajas"));
-        split.Panel2.Controls.Add(PanelGrilla(_grillaMovimientos, "Movimientos"));
+        var detalles = new TabControl { Dock = DockStyle.Fill };
+        detalles.TabPages.Add(NuevaPagina("Movimientos", _grillaMovimientos));
+        detalles.TabPages.Add(NuevaPagina("Arqueos", _grillaArqueos));
+        detalles.TabPages.Add(NuevaPagina("Cuentas bancarias", _grillaBancos));
+        detalles.TabPages.Add(NuevaPagina("Tarjetas", _grillaTarjetas));
+        split.Panel2.Controls.Add(detalles);
         var cuerpo = new Panel { Dock = DockStyle.Fill, Padding = new Padding(10, 6, 10, 10) };
         cuerpo.Controls.Add(split);
 
@@ -60,6 +68,13 @@ public sealed class TesoreriaControl : UserControl
         Dock = DockStyle.Fill, BackgroundColor = Color.White, BorderStyle = BorderStyle.None,
         SelectionMode = DataGridViewSelectionMode.FullRowSelect
     };
+
+    private static TabPage NuevaPagina(string texto, DataGridView grilla)
+    {
+        var pagina = new TabPage(texto);
+        pagina.Controls.Add(grilla);
+        return pagina;
+    }
 
     private static Panel PanelGrilla(DataGridView grilla, string texto)
     {
@@ -89,13 +104,13 @@ public sealed class TesoreriaControl : UserControl
     private Caja? CajaSeleccionada()
     {
         if (_grillaCajas.CurrentRow?.Cells["Id"]?.Value is not int id) return null;
-        return _app.UoW.Cajas.Obtener(id);
+        return _app.Tesoreria.Cajas().FirstOrDefault(c => c.Id == id);
     }
 
     private void Refrescar()
     {
         _grillaCajas.DataSource = null;
-        _grillaCajas.DataSource = _app.UoW.Cajas.Listar()
+        _grillaCajas.DataSource = _app.Tesoreria.Cajas()
             .Select(c => new { c.Id, c.Nombre, c.Saldo, c.Activo }).ToList();
         if (_grillaCajas.Columns["Id"] is { } columna) columna.Visible = false;
         RefrescarMovimientos();
@@ -103,14 +118,29 @@ public sealed class TesoreriaControl : UserControl
 
     private void RefrescarMovimientos()
     {
+        int? cajaId = CajaSeleccionada()?.Id;
         _grillaMovimientos.DataSource = null;
-        _grillaMovimientos.DataSource = _app.Tesoreria.Movimientos(CajaSeleccionada()?.Id)
+        _grillaMovimientos.DataSource = _app.Tesoreria.Movimientos(cajaId)
             .OrderByDescending(m => m.Fecha)
             .Select(m => new
             {
                 m.Fecha, Tipo = m.Tipo.ToString(), m.Monto, Medio = m.Medio.ToString(),
                 m.Concepto, m.Comprobante
             })
+            .ToList();
+
+        // AUD-09: lecturas de arqueos, bancos y tarjetas desde los servicios.
+        _grillaArqueos.DataSource = null;
+        _grillaArqueos.DataSource = _app.Tesoreria.Arqueos(cajaId)
+            .OrderByDescending(a => a.Fecha)
+            .Select(a => new { a.Fecha, a.SaldoSistema, a.SaldoFisico, a.Diferencia, a.Observaciones })
+            .ToList();
+        _grillaBancos.DataSource = null;
+        _grillaBancos.DataSource = _app.Tesoreria.CuentasBancarias()
+            .Select(c => new { c.Nombre, c.Banco, c.Numero, c.Saldo, c.Activo }).ToList();
+        _grillaTarjetas.DataSource = null;
+        _grillaTarjetas.DataSource = _app.Tesoreria.Tarjetas()
+            .Select(t => new { t.Nombre, t.Marca, Medio = t.Medio.ToString(), t.Saldo, t.Activo })
             .ToList();
     }
 

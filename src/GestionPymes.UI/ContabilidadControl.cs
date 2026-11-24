@@ -4,6 +4,7 @@ using System.Reflection;
 using System.Text;
 using System.Windows.Forms;
 using GestionPymes.Application.Abstractions;
+using GestionPymes.UI.Impresion;
 
 namespace GestionPymes.UI;
 
@@ -39,8 +40,10 @@ public sealed class ContabilidadControl : UserControl
         {
             Etiqueta("Desde"), _desde, Etiqueta("Hasta"), _hasta,
             Boton("Generar asientos", GenerarAsientos),
-            Boton("Exportar libro IVA Ventas", (_, _) => ExportarLibro("Libro IVA Ventas", "libro-iva-ventas.csv", true)),
-            Boton("Exportar libro IVA Compras", (_, _) => ExportarLibro("Libro IVA Compras", "libro-iva-compras.csv", false))
+            Boton("Libro IVA Ventas CSV", (_, _) => ExportarLibro("Libro IVA Ventas", "libro-iva-ventas.csv", true)),
+            Boton("Libro IVA Compras CSV", (_, _) => ExportarLibro("Libro IVA Compras", "libro-iva-compras.csv", false)),
+            Boton("Libro IVA Ventas XLSX", (_, _) => ExportarLibro("Libro IVA Ventas", "libro-iva-ventas.xlsx", true, true)),
+            Boton("Libro IVA Compras XLSX", (_, _) => ExportarLibro("Libro IVA Compras", "libro-iva-compras.xlsx", false, true))
         });
 
         var panel = new Panel { Dock = DockStyle.Fill, Padding = new Padding(10, 6, 10, 10) };
@@ -77,16 +80,34 @@ public sealed class ContabilidadControl : UserControl
         Refrescar();
     }
 
-    private void ExportarLibro(string titulo, string nombreArchivo, bool ventas)
+    private void ExportarLibro(string titulo, string nombreArchivo, bool ventas, bool xlsx = false)
     {
         try
         {
             var filas = ventas
                 ? _app.Contabilidad.LibroIvaVentas(_desde.Value.Date, _hasta.Value.Date)
                 : _app.Contabilidad.LibroIvaCompras(_desde.Value.Date, _hasta.Value.Date);
-            using var dialogo = new SaveFileDialog { Filter = "CSV (*.csv)|*.csv", FileName = nombreArchivo };
+            using var dialogo = new SaveFileDialog
+            {
+                Filter = xlsx ? "Excel (*.xlsx)|*.xlsx" : "CSV (*.csv)|*.csv",
+                FileName = nombreArchivo
+            };
             if (dialogo.ShowDialog() != DialogResult.OK) return;
-            File.WriteAllText(dialogo.FileName, ConvertirCsv(filas), Encoding.UTF8);
+            if (xlsx)
+            {
+                IReadOnlyList<IReadOnlyList<object?>> celdas = filas
+                    .Select(f => (IReadOnlyList<object?>)new object?[]
+                    {
+                        f.Fecha, f.TipoComprobante, f.Numero, f.Documento, f.RazonSocial,
+                        f.Neto, f.Iva, f.Total
+                    })
+                    .ToList();
+                XlsxSimple.Guardar(dialogo.FileName, titulo, celdas);
+            }
+            else
+            {
+                File.WriteAllText(dialogo.FileName, ConvertirCsv(filas), Encoding.UTF8);
+            }
             MessageBox.Show("Libro de IVA exportado.", titulo, MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
         catch (Exception ex)
@@ -99,7 +120,7 @@ public sealed class ContabilidadControl : UserControl
     private void Refrescar()
     {
         _grilla.DataSource = null;
-        _grilla.DataSource = _app.UoW.Asientos.Listar()
+        _grilla.DataSource = _app.Contabilidad.Listar()
             .OrderByDescending(a => a.Fecha)
             .Select(a => new
             {

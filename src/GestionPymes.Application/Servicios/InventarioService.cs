@@ -13,6 +13,7 @@ public sealed class InventarioService : ServicioBase
     public InventarioService(IUnitOfWork uow, ICurrentUser usuario, IClock reloj) : base(uow, usuario, reloj) { }
 
     public IReadOnlyList<MovimientoStock> ListarMovimientos(int? productoId = null, DateTime? desde = null, DateTime? hasta = null) =>
+        !Autorizar(Modulo.Inventario, Accion.Leer) ? Array.Empty<MovimientoStock>() :
         UoW.MovimientosStock.Listar()
             .Where(m => !productoId.HasValue || m.ProductoId == productoId.Value)
             .Where(m => !desde.HasValue || m.Fecha >= desde.Value.Date)
@@ -162,12 +163,17 @@ public sealed class InventarioService : ServicioBase
     /// automáticamente de las ventas. El stock global sigue gobernado por MovimientoStock;
     /// consumir un lote concreto requiere una decisión explícita (FEFO) aún no implementada.
     /// </summary>
+    public IReadOnlyList<Deposito> Depositos() => Autorizar(Modulo.Inventario, Accion.Leer)
+        ? UoW.Depositos.Listar().OrderBy(d => d.Codigo).ToList() : Array.Empty<Deposito>();
+
     public IReadOnlyList<Lote> Lotes(int? productoId) =>
+        !Autorizar(Modulo.Inventario, Accion.Leer) ? Array.Empty<Lote>() :
         UoW.Lotes.Listar()
             .Where(l => !productoId.HasValue || l.ProductoId == productoId.Value)
             .OrderBy(l => l.Codigo).ThenBy(l => l.Id).ToList();
 
     public IReadOnlyList<StockDeposito> StockPorDeposito(int productoId) =>
+        !Autorizar(Modulo.Inventario, Accion.Leer) ? Array.Empty<StockDeposito>() :
         SaldosPorDeposito(productoId)
             .OrderBy(par => par.Key)
             .Select(par => new StockDeposito(par.Key,

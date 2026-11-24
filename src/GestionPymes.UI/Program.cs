@@ -37,7 +37,19 @@ internal static class Program
         ApplicationConfiguration.Initialize();
 
         IUnitOfWork uow;
-        string? cadena = ConfiguracionConexion.ObtenerCadena();
+        string? cadena;
+        try
+        {
+            cadena = ConfiguracionConexion.ObtenerCadena();
+        }
+        catch (Exception ex)
+        {
+            Registrar(ex);
+            MessageBox.Show("No se pudo leer la configuración de la base de datos. Elimine " +
+                ConfiguracionConexion.Archivo + " y vuelva a configurarla desde Configuración.",
+                "Gestión PYME", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            return;
+        }
         if (!string.IsNullOrWhiteSpace(cadena))
         {
             try
@@ -55,13 +67,27 @@ internal static class Program
         }
         else
         {
-            uow = new UnidadDeTrabajoMemoria();
+            var local = new UnidadDeTrabajoMemoria();
+            uow = local;
+            if (!string.IsNullOrWhiteSpace(local.ErrorCarga))
+                MessageBox.Show(local.ErrorCarga, "Datos locales", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
 
         IClock reloj = new RelojSistema();
         IPasswordHasher hasher = new PasswordHasher();
         var sesion = new SesionActual();
-        var servicios = new ServiciosApp(uow, sesion, reloj, hasher, cadena);
+        ServiciosApp servicios;
+        try
+        {
+            servicios = new ServiciosApp(uow, sesion, reloj, hasher, cadena);
+        }
+        catch (Exception ex)
+        {
+            Registrar(ex);
+            MessageBox.Show("No se pudieron inicializar los servicios: " + ex.Message, "Gestión PYME",
+                MessageBoxButtons.OK, MessageBoxIcon.Error);
+            return;
+        }
 
         System.Windows.Forms.Application.Run(new FormLogin(servicios));
     }

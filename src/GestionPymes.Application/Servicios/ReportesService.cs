@@ -8,7 +8,11 @@ namespace GestionPymes.Application.Servicios;
 
 public sealed class ReportesService : ServicioBase
 {
-    public ReportesService(IUnitOfWork uow, ICurrentUser usuario, IClock reloj) : base(uow, usuario, reloj) { }
+    private readonly CuentaService _cuentas;
+
+    public ReportesService(IUnitOfWork uow, ICurrentUser usuario, IClock reloj,
+        CuentaService? cuentas = null) : base(uow, usuario, reloj) =>
+        _cuentas = cuentas ?? new CuentaService(uow, usuario, reloj);
 
     public sealed class Resumen
     {
@@ -25,6 +29,7 @@ public sealed class ReportesService : ServicioBase
 
     public Resumen ResumenPeriodo(DateTime desde, DateTime hasta)
     {
+        if (!Autorizar(Modulo.Reportes, Accion.Leer)) return new Resumen();
         var facturas = UoW.Facturas.Listar().Where(f =>
             f.Fecha >= desde.Date && f.Fecha < hasta.Date.AddDays(1) && f.Estado != EstadoComprobante.Anulada).ToList();
         var compras = UoW.Compras.Listar().Where(c =>
@@ -45,11 +50,13 @@ public sealed class ReportesService : ServicioBase
     }
 
     public IReadOnlyList<(string Codigo, string Nombre, decimal Stock, decimal Minimo)> StockBajo() =>
+        !Autorizar(Modulo.Reportes, Accion.Leer) ? Array.Empty<(string, string, decimal, decimal)>() :
         UoW.Productos.Listar().Where(p => p.Activo && p.Stock <= p.StockMinimo)
             .OrderBy(p => p.Stock).Select(p => (p.Codigo, p.Nombre, p.Stock, p.StockMinimo)).ToList();
 
     public IReadOnlyList<ClienteSaldo> Saldos(TipoCuenta tipo)
     {
+        if (!Autorizar(Modulo.Reportes, Accion.Leer)) return Array.Empty<ClienteSaldo>();
         var entidades = tipo == TipoCuenta.Cliente
             ? UoW.Clientes.Listar().Select(c => (c.Id, c.RazonSocial)).ToList()
             : UoW.Proveedores.Listar().Select(p => (p.Id, p.RazonSocial)).ToList();
@@ -100,7 +107,8 @@ public sealed class ReportesService : ServicioBase
         {
             new Kpi("Ventas netas", ventas, facturas.Count + " facturas"),
             new Kpi("Margen bruto", margen, "Costo " + R2(costo).ToString("C2")),
-            new Kpi("Morosidad", MorosidadActual(), "Saldos pendientes y vencidos"),
+            new Kpi("Morosidad", MorosidadHasta(hasta),
+                "Comprobantes vencidos al " + hasta.Date.ToString("d")),
             new Kpi("Stock bajo", stockBajo, "Productos bajo el mínimo"),
             new Kpi("Ticket promedio", ticket, "Ventas netas por factura"),
             new Kpi("Compras", R2(compras.Sum(c => c.Total)), compras.Count + " compras"),
@@ -179,6 +187,19 @@ public sealed class ReportesService : ServicioBase
         }
     }
 
+    public Result EliminarReporte(int id)
+    {
+        var autorizacion = Autorizar(Modulo.Reportes, Accion.Editar);
+        if (!autorizacion) return autorizacion;
+
+        var reporte = UoW.ReportesGuardados.Obtener(id);
+        if (reporte == null) return Result.Fallo("No se encontró el reporte guardado.");
+        UoW.ReportesGuardados.Eliminar(id);
+        Auditar(Modulo.Reportes, Accion.Editar, "ReporteGuardado", id, "Eliminado " + reporte.Nombre);
+        UoW.GuardarCambios();
+        return Result.Ok();
+    }
+
     public IReadOnlyList<ReporteGuardado> ReportesGuardados()
     {
         var autorizacion = Autorizar(Modulo.Reportes, Accion.Leer);
@@ -186,30 +207,11 @@ public sealed class ReportesService : ServicioBase
         return UoW.ReportesGuardados.Listar().OrderByDescending(r => r.Creado).ThenByDescending(r => r.Id).ToList();
     }
 
-    /// <summary>Saldos de clientes a favor nuestro y de proveedores en contra, sin vencimiento futuro.</summary>
-    private decimal MorosidadActual()
-    {
-        DateTime hoy = Reloj.Hoy;
-        var movimientos = UoW.MovimientosCuenta.Listar();
-        decimal total = 0m;
-
-        foreach (var cliente in UoW.Clientes.Listar())
-        {
-            decimal saldo = MovimientosHelper.Saldo(UoW, TipoCuenta.Cliente, cliente.Id);
-            if (saldo > 0m && !VenceDespues(movimientos, TipoCuenta.Cliente, cliente.Id, hoy))
-                total += saldo;
-        }
-        foreach (var proveedor in UoW.Proveedores.Listar())
-        {
-            decimal saldo = MovimientosHelper.Saldo(UoW, TipoCuenta.Proveedor, proveedor.Id);
-            if (saldo < 0m && !VenceDespues(movimientos, TipoCuenta.Proveedor, proveedor.Id, hoy))
-                total += -saldo;
-        }
-        return R2(total);
-    }
-
-    private static bool VenceDespues(IReadOnlyList<MovimientoCuenta> movimientos, TipoCuenta tipo,
-        int entidadId, DateTime hoy) =>
-        movimientos.Any(m => m.Tipo == tipo && m.EntidadId == entidadId
-            && m.Vencimiento.HasValue && m.Vencimiento.Value.Date > hoy.Date);
+    /// <summary>
+    /// AUD-06: suma saldos vencidos por comprobante/aplicación a una fecha dada.
+    /// Antes se usaba el saldo global de la entidad y se descartaba todo si
+    /// cualquier movimiento vencía en el futuro, ocultando deuda vencida.
+    /// </summary>
+    private decimal MorosidadHasta(DateTime hasta) =>
+        R2(_cuentas.Morosidad(hasta).Sum(m => m.TotalVencido));
 }

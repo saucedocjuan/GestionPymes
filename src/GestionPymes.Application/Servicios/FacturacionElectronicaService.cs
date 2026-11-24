@@ -58,11 +58,34 @@ public sealed class FacturacionElectronicaService : ServicioBase
         if (factura.Estado == EstadoComprobante.Anulada)
             return Result.Fallo("No se puede emitir una nota electrónica de una factura anulada.");
 
-        return Emitir(factura, tipo, R2(importe), 0m, motivo.Trim(), Accion.Editar);
+        // ARQ-07: el IVA de la nota se deriva de la operación original.
+        // El importe de la factura incluye el IVA, por eso se prorratea sobre
+        // factura.Total y se limita al IVA ya declarado en ese comprobante.
+        decimal iva = factura.Total > 0m
+            ? R2(Math.Min(factura.TotalIva, factura.TotalIva * R2(importe) / factura.Total))
+            : 0m;
+        return Emitir(factura, tipo, R2(importe), iva, motivo.Trim(), Accion.Editar);
     }
 
-    public IReadOnlyList<ComprobanteElectronico> Listar() => UoW.ComprobantesFE.Listar()
-        .OrderByDescending(c => c.Fecha).ThenByDescending(c => c.Id).ToList();
+    public IReadOnlyList<ComprobanteElectronico> Listar() => Autorizar(Modulo.Facturacion, Accion.Leer)
+        ? UoW.ComprobantesFE.Listar().OrderByDescending(c => c.Fecha).ThenByDescending(c => c.Id).ToList()
+        : Array.Empty<ComprobanteElectronico>();
+
+    /// <summary>Normaliza un CUIT argentino; devuelve null si el documento no lo es.</summary>
+    public static string? CuitValido(string? documento)
+    {
+        string digits = new((documento ?? string.Empty).Where(char.IsDigit).ToArray());
+        if (digits.Length != 11) return null;
+
+        int[] pesos = { 5, 4, 3, 2, 9, 8, 7, 6, 5, 4 };
+        int suma = 0;
+        for (int i = 0; i < pesos.Length; i++)
+            suma += (digits[i] - '0') * pesos[i];
+
+        int verificador = (11 - suma % 11) % 11;
+        if (verificador == 10) verificador = 9; // regla especial de AFIP
+        return digits[10] - '0' == verificador ? digits : null;
+    }
 
     public static string GenerarQr(ComprobanteElectronico c)
     {
@@ -101,7 +124,9 @@ public sealed class FacturacionElectronicaService : ServicioBase
             Fecha = Reloj.Hoy,
             CuitEmisor = string.IsNullOrWhiteSpace(empresa.CuitFacturador) ? empresa.Cuit : empresa.CuitFacturador,
             DocumentoCliente = cliente?.Documento ?? string.Empty,
-            CuitCliente = cliente?.Documento ?? string.Empty,
+            // ARQ-07: el documento del cliente puede ser DNI u otro tipo;
+            // sólo se declara como CUIT si valida los 11 dígitos y el dígito verificador.
+            CuitCliente = CuitValido(cliente?.Documento) ?? string.Empty,
             RazonSocialCliente = cliente is null ? factura.ClienteNombre : cliente.RazonSocial,
             Importe = importe,
             TotalIva = totalIva,

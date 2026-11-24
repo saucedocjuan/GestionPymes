@@ -8,6 +8,10 @@ namespace GestionPymes.UI;
 public sealed class SucursalesControl : UserControl
 {
     private readonly ServiciosApp _app;
+    private readonly Button _subir;
+    private readonly Button _bajar;
+    private readonly Button _cancelar;
+    private CancellationTokenSource? _sincronizando;
     private readonly DataGridView _grilla = new()
     {
         ReadOnly = true, AutoGenerateColumns = true, AllowUserToAddRows = false,
@@ -34,11 +38,11 @@ public sealed class SucursalesControl : UserControl
         {
             Dock = DockStyle.Top, Height = 54, Padding = new Padding(10, 6, 10, 2), BackColor = Color.White
         };
-        acciones.Controls.AddRange(new Control[]
-        {
-            Boton("Subir datos", (_, _) => Sincronizar(true)),
-            Boton("Bajar datos", (_, _) => Sincronizar(false))
-        });
+        _subir = Boton("Subir datos", SincronizarAsync);
+        _bajar = Boton("Bajar datos", SincronizarAsync);
+        _cancelar = Boton("Cancelar", (_, _) => _sincronizando?.Cancel());
+        _cancelar.Enabled = false;
+        acciones.Controls.AddRange(new Control[] { _subir, _bajar, _cancelar });
 
         var panel = new Panel { Dock = DockStyle.Fill, Padding = new Padding(10, 6, 10, 10) };
         panel.Controls.Add(_grilla);
@@ -64,13 +68,13 @@ public sealed class SucursalesControl : UserControl
     private Sucursal? Seleccionada()
     {
         if (_grilla.CurrentRow?.Cells["Id"]?.Value is not int id) return null;
-        return _app.UoW.Sucursales.Obtener(id);
+        return _app.Sincronizacion.ObtenerSucursal(id);
     }
 
     private void Refrescar()
     {
         _grilla.DataSource = null;
-        _grilla.DataSource = _app.UoW.Sucursales.Listar()
+        _grilla.DataSource = _app.Sincronizacion.ListarSucursales()
             .OrderBy(s => s.Codigo)
             .Select(s => new
             {
@@ -81,8 +85,19 @@ public sealed class SucursalesControl : UserControl
         if (_grilla.Columns["Id"] is { } columna) columna.Visible = false;
     }
 
-    private void Sincronizar(bool subir)
+    /// <summary>
+    /// AUD-16: la petición HTTP no bloquea el hilo de UI; se puede cancelar y
+    /// el servicio aplica un timeout de 30 s aunque el servidor no responda.
+    /// </summary>
+    private async void SincronizarAsync(object? sender, EventArgs e)
     {
+        if (_sincronizando != null)
+        {
+            MostrarEstado("Ya hay una sincronización en curso.", true);
+            return;
+        }
+
+        bool subir = ReferenceEquals(sender, _subir);
         var datos = FormSincronizacion.Pedir(subir ? "Subir datos" : "Bajar datos",
             Seleccionada()?.Codigo ?? string.Empty);
         if (datos == null) return;
@@ -93,16 +108,37 @@ public sealed class SucursalesControl : UserControl
             return;
         }
 
-        var resultado = subir
-            ? _app.Sincronizacion.Subir(datos.Url, datos.ApiKey, datos.Codigo)
-            : _app.Sincronizacion.Bajar(datos.Url, datos.ApiKey, datos.Codigo);
-        if (!resultado)
+        using var cts = new CancellationTokenSource();
+        _sincronizando = cts;
+        _subir.Enabled = false;
+        _bajar.Enabled = false;
+        _cancelar.Enabled = true;
+        MostrarEstado(subir ? "Subiendo datos…" : "Bajando datos…", false);
+        try
         {
-            MostrarEstado(resultado.Error, true);
-            return;
+            var resultado = subir
+                ? await _app.Sincronizacion.SubirAsync(datos.Url, datos.ApiKey, datos.Codigo, cts.Token)
+                : await _app.Sincronizacion.BajarAsync(datos.Url, datos.ApiKey, datos.Codigo, cts.Token);
+            MostrarEstado(resultado
+                ? subir ? "Datos subidos correctamente." : "Datos bajados correctamente."
+                : resultado.Error, !resultado);
+            if (resultado) Refrescar();
         }
-        MostrarEstado(subir ? "Datos subidos correctamente." : "Datos bajados correctamente.", false);
-        Refrescar();
+        catch (OperationCanceledException)
+        {
+            MostrarEstado("Sincronización cancelada.", true);
+        }
+        catch (Exception ex)
+        {
+            MostrarEstado("Error inesperado al sincronizar: " + ex.Message, true);
+        }
+        finally
+        {
+            _sincronizando = null;
+            _subir.Enabled = true;
+            _bajar.Enabled = true;
+            _cancelar.Enabled = false;
+        }
     }
 
     private void MostrarEstado(string mensaje, bool error)

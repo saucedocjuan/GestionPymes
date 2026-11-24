@@ -47,8 +47,11 @@ public static class ConfiguracionConexion
 
         string? directorio = Path.GetDirectoryName(Archivo);
         if (!string.IsNullOrEmpty(directorio)) Directory.CreateDirectory(directorio);
-        File.WriteAllText(Archivo, JsonSerializer.Serialize(
+        // P-07: escribir atómicamente para que un corte no deje el config ilegible.
+        string temporal = Archivo + ".tmp";
+        File.WriteAllText(temporal, JsonSerializer.Serialize(
             new ConfigGuardada { CadenaCifrada = Convert.ToBase64String(cifrado) }, Json));
+        File.Move(temporal, Archivo, overwrite: true);
     }
 
     public static void Borrar()

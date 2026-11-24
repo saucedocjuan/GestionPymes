@@ -57,6 +57,22 @@ public sealed class TesoreriaService : ServicioBase
         Auditar(Modulo.Tesoreria, Accion.Crear, "ArqueoCaja", cajaId,
             "Arqueo " + caja.Nombre + " · Sistema " + saldoSistema.ToString("C2")
             + " · Físico " + saldoFisico.ToString("C2") + " · Diferencia " + diferencia.ToString("C2"));
+
+        // ARQ-05: sin el movimiento de ajuste el saldo del sistema seguía mal
+        // después de detectar el faltante/sobrante.
+        if (diferencia != 0m)
+        {
+            string observacion = (observaciones ?? string.Empty).Trim();
+            var ajuste = RegistrarMovimiento(cajaId, diferencia, MedioPago.Efectivo,
+                "Ajuste por arqueo" + (observacion.Length > 0 ? " · " + observacion : string.Empty),
+                TipoMovimientoCaja.Arqueo, "AJ-", guardar: false);
+            if (!ajuste)
+            {
+                UoW.DescartarCambios();
+                return ajuste;
+            }
+        }
+
         UoW.GuardarCambios();
         return Result.Ok();
     }
@@ -114,19 +130,28 @@ public sealed class TesoreriaService : ServicioBase
             .ToList();
     }
 
-    public IReadOnlyList<ArqueoCaja> Arqueos(int cajaId)
+    public IReadOnlyList<ArqueoCaja> Arqueos(int? cajaId = null)
     {
         var autorizacion = Autorizar(Modulo.Tesoreria, Accion.Leer);
         if (!autorizacion) return Array.Empty<ArqueoCaja>();
 
         return UoW.ArqueosCaja.Listar()
-            .Where(a => a.CajaId == cajaId)
+            .Where(a => !cajaId.HasValue || a.CajaId == cajaId.Value)
             .OrderByDescending(a => a.Fecha).ThenByDescending(a => a.Id)
             .ToList();
     }
 
+    public IReadOnlyList<Caja> Cajas() => Autorizar(Modulo.Tesoreria, Accion.Leer)
+        ? UoW.Cajas.Listar().OrderBy(c => c.Nombre).ToList() : Array.Empty<Caja>();
+
+    public IReadOnlyList<CuentaBancaria> CuentasBancarias() => Autorizar(Modulo.Tesoreria, Accion.Leer)
+        ? UoW.CuentasBancarias.Listar().OrderBy(c => c.Nombre).ToList() : Array.Empty<CuentaBancaria>();
+
+    public IReadOnlyList<Tarjeta> Tarjetas() => Autorizar(Modulo.Tesoreria, Accion.Leer)
+        ? UoW.Tarjetas.Listar().OrderBy(t => t.Nombre).ToList() : Array.Empty<Tarjeta>();
+
     private Result RegistrarMovimiento(int cajaId, decimal monto, MedioPago medio, string concepto,
-        TipoMovimientoCaja tipo, string prefijo)
+        TipoMovimientoCaja tipo, string prefijo, bool guardar = true)
     {
         var autorizacion = Autorizar(Modulo.Tesoreria, Accion.Crear);
         if (!autorizacion) return autorizacion;
@@ -135,12 +160,13 @@ public sealed class TesoreriaService : ServicioBase
         if (caja == null) return Result.Fallo("No se encontró la caja.");
 
         monto = R2(monto);
-        if (monto <= 0) return Result.Fallo("El monto debe ser mayor que cero.");
+        // Los arqueos admiten monto con signo: positivo = sobrante, negativo = faltante.
+        if (tipo == TipoMovimientoCaja.Arqueo ? monto == 0m : monto <= 0)
+            return Result.Fallo("El monto debe ser mayor que cero.");
 
+        bool suma = tipo == TipoMovimientoCaja.Ingreso || (tipo == TipoMovimientoCaja.Arqueo && monto > 0m);
         decimal saldoAnterior = R2(caja.Saldo);
-        decimal saldoPosterior = R2(tipo == TipoMovimientoCaja.Ingreso
-            ? saldoAnterior + monto
-            : saldoAnterior - monto);
+        decimal saldoPosterior = R2(suma ? saldoAnterior + Math.Abs(monto) : saldoAnterior - Math.Abs(monto));
         if (saldoPosterior < 0)
             return Result.Fallo("Saldo insuficiente en la caja.");
 
@@ -160,7 +186,7 @@ public sealed class TesoreriaService : ServicioBase
 
         Auditar(Modulo.Tesoreria, Accion.Crear, "MovimientoCaja", cajaId,
             tipo + " " + monto.ToString("C2") + " · " + caja.Nombre);
-        UoW.GuardarCambios();
+        if (guardar) UoW.GuardarCambios();
         return Result.Ok();
     }
 }

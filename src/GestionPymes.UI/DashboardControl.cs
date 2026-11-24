@@ -47,6 +47,7 @@ public sealed class DashboardControl : UserControl
 
     private void Actualizar()
     {
+        _app.Reportes.ExigirAcceso();
         var hoy = _app.Reloj.Hoy;
         var resumen = _app.Reportes.ResumenPeriodo(new DateTime(hoy.Year, hoy.Month, 1), hoy);
         _ventas.Text = resumen.Ventas.ToString("C0");

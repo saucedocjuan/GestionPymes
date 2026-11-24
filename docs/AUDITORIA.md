@@ -285,12 +285,45 @@ registra lo que se corrigió después, sin reescribir los hallazgos.
 remoto anterior (`45486957288`) queda como evidencia del estado auditado; el
 nuevo CI con publish y smoke de API debe confirmarse en el push de esta versión.
 
-**Sigue abierto:** todo el nivel P1 y P2 del plan (lockout, permisos de lectura,
-async en sync, backup fuera de la UI, observabilidad, AFIP real, cobertura de
-concurrencia sostenida). En particular, **la sincronización por fecha no se
-implementó**: se corrigió la idempotencia pero se documentó honestamente como
-sincronización completa. No se debe presentar esta versión como equivalente a
-Tango ni como producción multiusuario certificada.
+**Sigue abierto en 0.3.1:** todo el nivel P1 y P2 del plan. La sincronización
+por fecha no se implementó: se corrigió la idempotencia pero se documentó
+honestamente como sincronización completa. Ver la sección 8 para el cierre de
+P1/P2 en 0.4.0.
+
+---
+
+## 8. Remediación aplicada en 0.4.0 (2026-11-24)
+
+| Hallazgo | Acción | Evidencia |
+|---|---|---|
+| SEC-02, SEC-03 | Lockout 5/15 min, política de clave y API key con hash + `FixedTimeEquals`; rate limit aplicado con `RequireRateLimiting` en `/api/sync`. | `AuthService`, `UsuarioService`, `Api/Program.cs`, `SeguridadP1Tests`, `smoke-api.ps1` |
+| SEC-05, ARQ-03, AUD-10 | DTO sin secretos y `Autorizar` en lecturas y servicios; sin acceso directo a repositorios desde la UI. | `UsuarioDto`, servicios, `SeguridadP1Tests`, UI smoke |
+| SEC-07 | Restauración por `BackupService` con gate, ruta validada y auditoría. | `BackupService`, `FormRespaldos`, `OperabilidadP1Tests` |
+| SEC-09 | `Autorizar` bloquea el resto del sistema con clave temporal. | `ServicioBase`, `DB.Check`: "Cambio de clave temporal desbloquea servicios" |
+| SEC-10 | Certificado AFIP con `EphemeralKeySet`, sin clave exportable. | `AfipWsfeFacturador.cs` |
+| P-04 a P-08 | Backups en paralelo, `.partial`, `PGDMP`/`pg_restore --list`, JSON con `Version`/`ErrorCarga`, actualizador tolerante. | `RespaldadorPostgres`, `OperabilidadP1Tests` |
+| ARQ-05 | Arqueo crea movimiento con signo y ajusta saldo en la misma transacción. | `TesoreriaService`, `NegocioP1Tests` |
+| ARQ-06 | Validación en `CrearAsiento` + trigger diferido en `005_balance.sql`. | `DB.Check`: balance aceptado/rechazado |
+| ARQ-07 | CUIT validado/normalizado; IVA de notas prorrateado desde la factura. | `FacturacionElectronicaService`, `NegocioP1Tests` |
+| AUD-06 | Morosidad por comprobante y `hasta`; KPIs con fecha de corte. | `CuentaService`, `ReportesService`, `NegocioP1Tests` |
+| AUD-07, AUD-09 | Reportes guardados operables; capacidades v3 conectadas a la UI. | `ReportesAvanzadosControl`, `CuentasControl`, `InventarioControl`, `TesoreriaControl`, UI smoke |
+| AUD-08 | Libros IVA exportables a XLSX y CSV. | `ContabilidadControl` |
+| AUD-11, AUD-15 | Límite del backup programado y recuentos/versiones documentados. | `README.md`, `INSTALACION.md` |
+| AUD-16 | Handlers async con progreso, cancelación y timeout de 30 s. | `SucursalesControl`, `SincronizacionService`, `NegocioP1Tests` |
+| P-12 a P-15 | Precheck de esquema previo, FKs, índices normalizados y `search_path=public`. | `MigradorEsquema`, `006_endurecimiento.sql`, `DB.Check` |
+| P-17 a P-19 | Checksum restaurado en `finally`, limpieza de datos QA y publicación atómica. | `DB.Check`, `scripts/compilar.ps1` |
+
+**Reverificación real (2026-11-24):** build 0/0; tests **42/42**; UI smoke
+**28 líneas PASS**; `DB.Check` **34/34** contra PostgreSQL 16 dos ejecuciones
+seguidas; `scripts/compilar.ps1` con `EXIT=0`. API self-contained con smoke en
+CI. Los detalles de ese smoke quedan registrados en el release `v0.4.0`.
+
+**Límites que siguen siendo honestos:** AFIP real **no está probado** (no hay
+certificado X.509 ni CUIT habilitado; el CAE simulado no es válido); la sync
+no es incremental ni resuelve conflictos; el backup programado sólo corre con
+la app abierta; no hay instalador MSI, firma de código ni prueba de carga
+multiusuario. No se presenta esta versión como equivalente a Tango ni como
+producción multiusuario certificada.
 
 ---
 
@@ -298,7 +331,7 @@ Tango ni como producción multiusuario certificada.
 
 ```powershell
 .\scripts\compilar.ps1
-$env:GESTIONPYMES_DB='Host=127.0.0.1;Port=55432;Database=gestionpymes;Username=gestion;Password=Gestion2026!'
+$env:GESTIONPYMES_DB='Host=127.0.0.1;Port=55434;Database=postgres;Username=postgres' # ajustar al cluster QA
 $env:GESTIONPYMES_PG_BIN='E:\temp\opencode\pg\pgsql\bin'
 dotnet run --project tests/GestionPymes.DB.Check -c Release --no-build --nologo
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\smoke-api.ps1

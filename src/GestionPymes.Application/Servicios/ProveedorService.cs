@@ -11,6 +11,7 @@ public sealed class ProveedorService : ServicioBase
 
     public IReadOnlyList<Proveedor> Listar(string? filtro = null)
     {
+        if (!Autorizar(Modulo.Proveedores, Accion.Leer)) return Array.Empty<Proveedor>();
         var texto = (filtro ?? string.Empty).Trim();
         return UoW.Proveedores.Listar()
             .Where(p => texto.Length == 0
@@ -19,7 +20,7 @@ public sealed class ProveedorService : ServicioBase
             .OrderBy(p => p.RazonSocial).ToList();
     }
 
-    public Proveedor? Obtener(int id) => UoW.Proveedores.Obtener(id);
+    public Proveedor? Obtener(int id) => Autorizar(Modulo.Proveedores, Accion.Leer) ? UoW.Proveedores.Obtener(id) : null;
 
     public Result Guardar(Proveedor proveedor)
     {

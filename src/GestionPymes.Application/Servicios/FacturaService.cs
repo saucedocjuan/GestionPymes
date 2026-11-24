@@ -13,6 +13,7 @@ public sealed class FacturaService : ServicioBase
 
     public IReadOnlyList<Factura> Listar(DateTime? desde = null, DateTime? hasta = null, string? filtro = null)
     {
+        if (!Autorizar(Modulo.Facturacion, Accion.Leer)) return Array.Empty<Factura>();
         var texto = (filtro ?? string.Empty).Trim();
         return UoW.Facturas.Listar()
             .Where(f => !desde.HasValue || f.Fecha.Date >= desde.Value.Date)
@@ -22,7 +23,7 @@ public sealed class FacturaService : ServicioBase
             .OrderByDescending(f => f.Fecha).ThenByDescending(f => f.Id).ToList();
     }
 
-    public Factura? Obtener(int id) => UoW.Facturas.Obtener(id);
+    public Factura? Obtener(int id) => Autorizar(Modulo.Facturacion, Accion.Leer) ? UoW.Facturas.Obtener(id) : null;
 
     public Result Crear(Factura factura, string clienteNombre)
     {

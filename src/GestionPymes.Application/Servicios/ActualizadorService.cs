@@ -17,6 +17,7 @@ public sealed class ActualizadorService : ServicioBase
 
     public async Task<Version?> VersionDisponible(string repositorio)
     {
+        if (!Autorizar(Modulo.Actualizaciones, Accion.Leer)) return null;
         if (string.IsNullOrWhiteSpace(repositorio)) return null;
         try
         {
@@ -30,10 +31,35 @@ public sealed class ActualizadorService : ServicioBase
             return Version.TryParse(etiqueta, out var version) ? version : null;
         }
         catch (HttpRequestException) { return null; }
+        catch (OperationCanceledException) { return null; }
         catch (JsonException) { return null; }
     }
 
-    public async Task<Result> Descargar(string repositorio, string directorio)
+    /// <summary>Contrato de ARQUITECTURA_V3.md: descarga el artefacto a una ruta concreta.</summary>
+    public async Task<string?> Descargar(string repositorio, string destino)
+    {
+        if (!Autorizar(Modulo.Actualizaciones, Accion.Editar)) return null;
+        if (string.IsNullOrWhiteSpace(destino)) return null;
+
+        string ruta = Path.GetFullPath(destino);
+        string directorio = Path.GetDirectoryName(ruta) ?? string.Empty;
+        Directory.CreateDirectory(directorio);
+        var resultado = await DescargarYPreparar(repositorio, directorio).ConfigureAwait(false);
+        if (!resultado) return null;
+
+        string? descargado = Directory.EnumerateFiles(directorio)
+            .Where(f => f.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)
+                || f.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(f => File.GetLastWriteTimeUtc(f))
+            .FirstOrDefault();
+        if (descargado == null) return null;
+        if (!string.Equals(Path.GetFullPath(descargado), ruta, StringComparison.OrdinalIgnoreCase))
+            File.Copy(descargado, ruta, overwrite: true);
+        return ruta;
+    }
+
+    /// <summary>Descarga y prepara el ZIP/EXE del release en un directorio.</summary>
+    public async Task<Result> DescargarYPreparar(string repositorio, string directorio)
     {
         var autorizacion = Autorizar(Modulo.Actualizaciones, Accion.Editar);
         if (!autorizacion) return autorizacion;
@@ -89,8 +115,11 @@ public sealed class ActualizadorService : ServicioBase
             UoW.GuardarCambios();
             return Result.Ok();
         }
-        catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidOperationException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidOperationException
+            or UnauthorizedAccessException or OperationCanceledException or JsonException or InvalidDataException)
         {
+            // P-08: el timeout del HttpClient se manifiesta como OperationCanceledException;
+            // sin este filtro escapaba del handler async void de la UI.
             return Result.Fallo("No se pudo descargar la actualización: " + ex.Message);
         }
     }

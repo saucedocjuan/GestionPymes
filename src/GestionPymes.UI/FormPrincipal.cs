@@ -65,6 +65,8 @@ public sealed class FormPrincipal : Form
         var actualizar = new ToolStripMenuItem("Buscar actualizaciones");
         actualizar.Click += async (_, _) =>
         {
+            try
+            {
             if (!Permisos.Puede(_app.Sesion.Rol, Modulo.Actualizaciones, Accion.Editar))
             {
                 MessageBox.Show("Su rol no puede instalar actualizaciones.", "Acceso denegado", MessageBoxButtons.OK, MessageBoxIcon.Warning);
@@ -85,11 +87,17 @@ public sealed class FormPrincipal : Form
             }
             string destino = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
                 "GestionPymes", "actualizaciones");
-            var resultado = await _app.Actualizador.Descargar("saucedocjuan/GestionPymes", destino);
+            var resultado = await _app.Actualizador.DescargarYPreparar("saucedocjuan/GestionPymes", destino);
             MessageBox.Show(resultado.Exito
                 ? $"Versión {disponible} descargada en {destino}. Reinicie la aplicación para aplicarla."
                 : resultado.Error, "Actualizaciones", MessageBoxButtons.OK,
                 resultado.Exito ? MessageBoxIcon.Information : MessageBoxIcon.Error);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("No se pudo completar la actualización: " + ex.Message, "Actualizaciones",
+                    MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
         };
         sistema.DropDownItems.AddRange(new ToolStripItem[] { respaldar, actualizar });
         menu.Items.Add(sistema);
@@ -131,20 +139,31 @@ public sealed class FormPrincipal : Form
 
         Abrir(new DashboardControl(_app));
 
+        // AUD-11: el temporizador sólo corre con permiso de creación y backup activo.
+        // Así un rol sin permisos no ensucia la barra de estado cada minuto.
+        void SincronizarTemporizador()
+        {
+            bool puede = Permisos.Puede(_app.Sesion.Rol, Modulo.Actualizaciones, Accion.Crear)
+                && _app.Backup.Actual is { Activo: true };
+            if (puede) _temporizadorBackup.Start();
+            else _temporizadorBackup.Stop();
+        }
+
         _temporizadorBackup.Tick += (_, _) =>
         {
+            if (!Permisos.Puede(_app.Sesion.Rol, Modulo.Actualizaciones, Accion.Crear)) return;
             if (!_app.Backup.DebeEjecutarAhora(_app.Reloj.Ahora)) return;
             var resultado = _app.Backup.Ejecutar();
             _etiquetaEmpresa.Text = resultado.Exito
                 ? "Respaldo automático OK   "
                 : "Respaldo automático falló: " + resultado.Error;
         };
-        _temporizadorBackup.Start();
+        _app.Sesion.Cambiado += (_, _) => SincronizarTemporizador();
+        SincronizarTemporizador();
         FormClosing += (_, _) =>
         {
             _temporizadorBackup.Stop();
             _temporizadorBackup.Dispose();
-            _app.UoW.GuardarCambios();
         };
     }
 

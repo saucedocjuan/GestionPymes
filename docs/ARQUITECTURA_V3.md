@@ -114,32 +114,48 @@ ContabilidadService:
 CuentaService (extendido):
   Result RegistrarCobro(int clienteId, decimal monto, MedioPago medio, string concepto,
       IReadOnlyList<(int facturaId, decimal monto)> aplicaciones);
-  IReadOnlyList<Vencimiento> Vencimientos(TipoCuenta tipo);
-  IReadOnlyList<Morosidad> Morosidad();
+  decimal Pendiente(TipoCuenta tipo, int comprobanteId);
+  IReadOnlyList<Vencimiento> Vencimientos(TipoCuenta tipo, DateTime? hasta = null);
+  IReadOnlyList<Morosidad> Morosidad(DateTime? hasta = null);
 
 TesoreriaService:
   Result CrearCaja(string nombre); Result Ingresar(int cajaId, decimal monto, MedioPago medio, string concepto);
   Result Egresar(int cajaId, decimal monto, MedioPago medio, string concepto);
-  Result RegistrarArqueo(int cajaId, decimal saldoFisico, string observaciones);
+  Result RegistrarArqueo(int cajaId, decimal saldoFisico, string observaciones); // ajusta Caja.Saldo
   IReadOnlyList<MovimientoCaja> Movimientos(int? cajaId);
+  IReadOnlyList<ArqueoCaja> Arqueos(int? cajaId = null);
+  IReadOnlyList<CuentaBancaria> CuentasBancarias(); IReadOnlyList<Tarjeta> Tarjetas();
 
 InventarioService (extendido):
   Result Transferir(int productoId, int desdeId, int hastaId, decimal cantidad, string motivo);
   Result IngresarLote(int productoId, int depositoId, string codigo, decimal cantidad, decimal costo, DateTime? vencimiento);
-  IReadOnlyList<Lote> Lotes(int? productoId);
+  IReadOnlyList<Deposito> Depositos(); IReadOnlyList<Lote> Lotes(int? productoId);
+  IReadOnlyList<StockDeposito> StockPorDeposito(int productoId);
 
 SincronizacionService:
   Result Subir(string apiUrl, string apiKey, string sucursalCodigo);
   Result Bajar(string apiUrl, string apiKey, string sucursalCodigo);
+  Task<Result> SubirAsync(string apiUrl, string apiKey, string sucursalCodigo, CancellationToken cancelacion = default);
+  Task<Result> BajarAsync(string apiUrl, string apiKey, string sucursalCodigo, CancellationToken cancelacion = default);
 
 BackupService:
   Result Ejecutar(string cadenaConexion);   // usa IRespaldador (Application.Abstractions)
+  Result Restaurar(string archivo, string cadenaConexion);
   IReadOnlyList<ConfiguracionBackup> Configuraciones();
 
 ActualizadorService:
   Task<Version? > VersionDisponible(string repositorio); // GitHub releases
   Task<string?> Descargar(string repositorio, string destino);
+
+ReportesService:
+  Result EliminarReporte(int id); IReadOnlyList<ReporteGuardado> ReportesGuardados();
 ```
+
+Regla transversal documentada (SEC-06): `FacturaService` y `CompraService` escriben
+movimientos de `Cuentas` y de `Inventario` como parte de la misma operación de
+negocio. No se exige permiso adicional del módulo destino para esa escritura
+automática, pero sí para leer o registrar movimientos desde los servicios de
+`Cuentas`/`Inventario`. Las API públicas de esos módulos sí verifican `Accion.Leer`.
 
 ## Módulos y permisos nuevos
 
@@ -160,8 +176,8 @@ Proyecto `GestionPymes.Api` (ASP.NET Core minimal API, puerto 5080):
 - El proveedor AFIP real (`AfipWsfeFacturador`) requiere certificado X.509 y CUIT con
   permisos de WSFE; sin eso se usa `FacturadorSimulado`, que deja CAE ficticio y estado
   `Pendiente`. La UI debe mostrar claramente el modo.
-- Multi-sucursal implementa sincronización por fecha con idempotencia; no resuelve
-  conflictos de edición simultánea de la misma fila.
+- Multi-sucursal implementa sincronización **completa** con idempotencia por clave
+  natural; `desde` no filtra y no resuelve conflictos de edición simultánea.
 - Auto-update descarga y prepara los archivos; la sustitución del EXE en ejecución
   requiere reinicio manual o un script externo.
 - Los book de IVA son exportables a CSV/XLSX para el contador; no presentan DDJJ AFIP.

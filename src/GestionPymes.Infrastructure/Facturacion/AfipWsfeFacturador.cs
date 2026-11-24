@@ -62,7 +62,9 @@ public sealed class AfipWsfeFacturador : IFacturadorElectronico
             certificado = new X509Certificate2(
                 empresa.CertificadoPath,
                 string.IsNullOrEmpty(pin) ? null : pin,
-                X509KeyStorageFlags.Exportable);
+                // SEC-10: la clave se usa para firmar en memoria; no se persiste
+                // ni se marca como exportable.
+                X509KeyStorageFlags.EphemeralKeySet);
         }
         catch (Exception ex)
         {

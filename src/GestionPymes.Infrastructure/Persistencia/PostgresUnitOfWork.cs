@@ -160,13 +160,17 @@ public sealed class PostgresUnitOfWork : IUnitOfWork, IDisposable
 
         Usuarios = new RepositorioSql<Usuario>(_conexion, Tx, "usuarios",
             new[] { "nombre_usuario", "nombre", "rol", "password_hash", "salt", "activo",
-                "debe_cambiar_password", "ultimo_acceso" },
+                "debe_cambiar_password", "ultimo_acceso", "intentos_fallidos", "bloqueado_hasta",
+                "ultimo_intento_fallido" },
             l => new Usuario
             {
                 Id = l.Entero("id"), NombreUsuario = l.Texto("nombre_usuario"), Nombre = l.Texto("nombre"),
                 Rol = Enum.Parse<Rol>(l.Texto("rol")), PasswordHash = l.Texto("password_hash"), Salt = l.Texto("salt"),
                 Activo = l.Booleano("activo"), DebeCambiarPassword = l.Booleano("debe_cambiar_password"),
-                UltimoAcceso = l.FechaNula("ultimo_acceso")
+                UltimoAcceso = l.FechaNula("ultimo_acceso"),
+                IntentosFallidos = l.Entero("intentos_fallidos"),
+                BloqueadoHasta = l.FechaNula("bloqueado_hasta"),
+                UltimoIntentoFallido = l.FechaNula("ultimo_intento_fallido")
             },
             (c, e) =>
             {
@@ -178,6 +182,9 @@ public sealed class PostgresUnitOfWork : IUnitOfWork, IDisposable
                 c.Parameters.AddWithValue("@activo", e.Activo);
                 c.Parameters.AddWithValue("@debe_cambiar_password", e.DebeCambiarPassword);
                 c.Parameters.AddWithValue("@ultimo_acceso", (object?)e.UltimoAcceso ?? DBNull.Value);
+                c.Parameters.AddWithValue("@intentos_fallidos", e.IntentosFallidos);
+                c.Parameters.AddWithValue("@bloqueado_hasta", (object?)e.BloqueadoHasta ?? DBNull.Value);
+                c.Parameters.AddWithValue("@ultimo_intento_fallido", (object?)e.UltimoIntentoFallido ?? DBNull.Value);
             });
 
         Empresa = new RepositorioSql<EmpresaConfig>(_conexion, Tx, "empresa_config",

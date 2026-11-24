@@ -2,6 +2,7 @@ using System.Data;
 using System.Drawing;
 using System.Globalization;
 using System.Reflection;
+using System.Text;
 using System.Text.Json;
 using System.Windows.Forms;
 using GestionPymes.Domain;
@@ -15,6 +16,7 @@ public sealed class ReportesAvanzadosControl : UserControl
     private readonly DateTimePicker _hasta = new() { Format = DateTimePickerFormat.Short, Width = 130 };
     private readonly DataGridView _resultados = NuevaGrilla();
     private readonly DataGridView _guardados = NuevaGrilla();
+    private string _ultimoTipo = "kpis";
 
     public ReportesAvanzadosControl(ServiciosApp app)
     {
@@ -37,7 +39,10 @@ public sealed class ReportesAvanzadosControl : UserControl
             Etiqueta("Desde"), _desde, Etiqueta("Hasta"), _hasta,
             Boton("Calcular KPIs", CalcularKpis),
             Boton("Ventas por producto", VentasPorProducto),
-            Boton("Guardar reporte", GuardarReporte)
+            Boton("Guardar reporte", GuardarReporte),
+            Boton("Abrir guardado", AbrirGuardado),
+            Boton("Eliminar guardado", EliminarGuardado),
+            Boton("Exportar CSV", ExportarCsv)
         });
 
         var split = new SplitContainer
@@ -96,6 +101,7 @@ public sealed class ReportesAvanzadosControl : UserControl
     {
         try
         {
+            _ultimoTipo = "kpis";
             LlenarGrilla(_resultados, _app.Reportes.Kpis(_desde.Value.Date, _hasta.Value.Date));
         }
         catch (Exception ex)
@@ -109,6 +115,7 @@ public sealed class ReportesAvanzadosControl : UserControl
     {
         try
         {
+            _ultimoTipo = "ventas-producto";
             LlenarGrilla(_resultados, _app.Reportes.VentasPorProducto(_desde.Value.Date, _hasta.Value.Date));
         }
         catch (Exception ex)
@@ -124,6 +131,7 @@ public sealed class ReportesAvanzadosControl : UserControl
         if (nombre == null) return;
         var filtros = JsonSerializer.Serialize(new
         {
+            tipoReporte = _ultimoTipo,
             desde = _desde.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
             hasta = _hasta.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
         });
@@ -153,6 +161,93 @@ public sealed class ReportesAvanzadosControl : UserControl
             MessageBox.Show("No se pudieron listar los reportes guardados: " + ex.Message,
                 "Reportes avanzados", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
+    }
+
+    private void AbrirGuardado(object? sender, EventArgs e)
+    {
+        if (_guardados.CurrentRow?.Cells["Id"]?.Value is not int id)
+        {
+            MessageBox.Show("Seleccione un reporte guardado.", "Reportes avanzados",
+                MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+        try
+        {
+            var guardado = _app.Reportes.ReportesGuardados().FirstOrDefault(r => r.Id == id);
+            if (guardado == null) return;
+            using var documento = JsonDocument.Parse(guardado.FiltrosJson);
+            var raiz = documento.RootElement;
+            if (raiz.TryGetProperty("desde", out var desde) && DateTime.TryParse(desde.GetString(),
+                    CultureInfo.InvariantCulture, DateTimeStyles.None, out var fechaDesde))
+                _desde.Value = Limitar(fechaDesde, _desde);
+            if (raiz.TryGetProperty("hasta", out var hasta) && DateTime.TryParse(hasta.GetString(),
+                    CultureInfo.InvariantCulture, DateTimeStyles.None, out var fechaHasta))
+                _hasta.Value = Limitar(fechaHasta, _hasta);
+            _ultimoTipo = raiz.TryGetProperty("tipoReporte", out var tipo)
+                ? tipo.GetString() ?? "kpis" : "kpis";
+            if (_ultimoTipo == "ventas-producto") VentasPorProducto(sender, e);
+            else CalcularKpis(sender, e);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show("No se pudo abrir el reporte guardado: " + ex.Message, "Reportes avanzados",
+                MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+    }
+
+    private static DateTime Limitar(DateTime fecha, DateTimePicker control) =>
+        fecha < control.MinDate ? control.MinDate : fecha > control.MaxDate ? control.MaxDate : fecha;
+
+    private void EliminarGuardado(object? sender, EventArgs e)
+    {
+        if (_guardados.CurrentRow?.Cells["Id"]?.Value is not int id)
+        {
+            MessageBox.Show("Seleccione un reporte guardado.", "Reportes avanzados",
+                MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+        var resultado = _app.Reportes.EliminarReporte(id);
+        MessageBox.Show(Exito(resultado) ? "Reporte eliminado." : MensajeError(resultado, "No se pudo eliminar."),
+            "Reportes avanzados", MessageBoxButtons.OK,
+            Exito(resultado) ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
+        if (Exito(resultado)) RefrescarGuardados();
+    }
+
+    private void ExportarCsv(object? sender, EventArgs e)
+    {
+        if (_resultados.DataSource is not DataTable tabla || tabla.Rows.Count == 0)
+        {
+            MessageBox.Show("No hay resultados para exportar.", "Reportes avanzados",
+                MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+        using var dialogo = new SaveFileDialog
+        {
+            Filter = "Archivo CSV (*.csv)|*.csv", FileName = "gestionpymes-reporte.csv"
+        };
+        if (dialogo.ShowDialog() != DialogResult.OK) return;
+        try
+        {
+            var texto = new StringBuilder();
+            texto.AppendLine(string.Join(",", tabla.Columns.Cast<DataColumn>().Select(c => Escapar(c.ColumnName))));
+            foreach (DataRow fila in tabla.Rows)
+                texto.AppendLine(string.Join(",", fila.ItemArray.Select(Escapar)));
+            File.WriteAllText(dialogo.FileName, texto.ToString(), Encoding.UTF8);
+            MessageBox.Show("Reporte exportado.", "Reportes avanzados",
+                MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show("No se pudo exportar: " + ex.Message, "Reportes avanzados",
+                MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+    }
+
+    private static string Escapar(object? valor)
+    {
+        string texto = valor?.ToString() ?? string.Empty;
+        return texto.Contains(',') || texto.Contains('"') || texto.Contains('\n')
+            ? "\"" + texto.Replace("\"", "\"\"") + "\"" : texto;
     }
 
     private static void LlenarGrilla(DataGridView grilla, object? datos)

@@ -1,30 +1,25 @@
 using System.Diagnostics;
 using System.Drawing;
 using System.Windows.Forms;
-using GestionPymes.Infrastructure.Backup;
-using GestionPymes.Infrastructure.Configuracion;
 
 namespace GestionPymes.UI;
 
-/// <summary>Respaldos con pg_dump y restauración con pg_restore, con confirmación explícita.</summary>
+/// <summary>
+/// Respaldos con pg_dump y restauración con pg_restore. Todas las operaciones
+/// pasan por BackupService: permisos, auditoría y validación de ruta (SEC-07).
+/// </summary>
 public sealed class FormRespaldos : Form
 {
-    private readonly RespaldadorPostgres _respaldo;
+    private readonly ServiciosApp _app;
     private readonly ListBox _lista = new() { Dock = DockStyle.Fill, IntegralHeight = false };
 
-    public FormRespaldos()
-    {
-        string? cadena = ConfiguracionConexion.ObtenerCadena();
-        if (string.IsNullOrWhiteSpace(cadena))
-        {
-            MessageBox.Show("Configure la base de datos antes de usar los respaldos.", "Respaldos",
-                MessageBoxButtons.OK, MessageBoxIcon.Information);
-            _respaldo = new RespaldadorPostgres("Host=localhost;Port=5432;Database=gestionpymes;Username=postgres");
-            Close();
-            return;
-        }
-        _respaldo = new RespaldadorPostgres(cadena);
+    private string Directorio => string.IsNullOrWhiteSpace(_app.Backup.Actual?.Destino)
+        ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "GestionPymes", "respaldos")
+        : _app.Backup.Actual.Destino;
 
+    public FormRespaldos(ServiciosApp app)
+    {
+        _app = app;
         Text = "Respaldos de la base de datos";
         StartPosition = FormStartPosition.CenterParent;
         ClientSize = new Size(620, 420);
@@ -71,33 +66,30 @@ public sealed class FormRespaldos : Form
     private void Refrescar()
     {
         _lista.Items.Clear();
-        if (!Directory.Exists(_respaldo.ArchivoDump)) return;
-        foreach (string archivo in Directory.GetFiles(_respaldo.ArchivoDump, "*.dump")
+        if (!Directory.Exists(Directorio)) return;
+        foreach (string archivo in Directory.GetFiles(Directorio, "*.dump")
                      .OrderByDescending(f => f, StringComparer.OrdinalIgnoreCase))
             _lista.Items.Add(archivo);
     }
 
     private void Crear(object? sender, EventArgs e)
     {
-        try
+        var resultado = _app.Backup.Ejecutar();
+        if (!resultado)
         {
-            string archivo = _respaldo.Crear();
-            Refrescar();
-            MessageBox.Show("Respaldo creado:\n" + archivo, "Respaldos", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            MessageBox.Show(resultado.Error, "Respaldos", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            return;
         }
-        catch (Exception ex)
-        {
-            MessageBox.Show("No se pudo crear el respaldo:\n" + ex.Message, "Respaldos",
-                MessageBoxButtons.OK, MessageBoxIcon.Error);
-        }
+        Refrescar();
+        MessageBox.Show("Respaldo creado y verificado.", "Respaldos", MessageBoxButtons.OK, MessageBoxIcon.Information);
     }
 
     private void AbrirCarpeta(object? sender, EventArgs e)
     {
         try
         {
-            Directory.CreateDirectory(_respaldo.ArchivoDump);
-            Process.Start(new ProcessStartInfo(_respaldo.ArchivoDump) { UseShellExecute = true });
+            Directory.CreateDirectory(Directorio);
+            Process.Start(new ProcessStartInfo(Directorio) { UseShellExecute = true });
         }
         catch (Exception ex)
         {
@@ -118,16 +110,11 @@ public sealed class FormRespaldos : Form
             "Se reemplazarán TODOS los datos actuales con:\n" + archivo + "\n\n¿Continuar?",
             "Restauración", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
         if (aviso != DialogResult.Yes) return;
-        try
-        {
-            _respaldo.Restaurar(archivo);
-            MessageBox.Show("Restauración completada. Reinicie la aplicación.", "Respaldos",
-                MessageBoxButtons.OK, MessageBoxIcon.Information);
-        }
-        catch (Exception ex)
-        {
-            MessageBox.Show("No se pudo restaurar:\n" + ex.Message, "Respaldos",
-                MessageBoxButtons.OK, MessageBoxIcon.Error);
-        }
+        var resultado = _app.Backup.Restaurar(archivo);
+        MessageBox.Show(resultado.Exito
+                ? "Restauración completada. Reinicie la aplicación."
+                : resultado.Error,
+            "Restauración", MessageBoxButtons.OK,
+            resultado.Exito ? MessageBoxIcon.Information : MessageBoxIcon.Error);
     }
 }

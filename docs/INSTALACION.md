@@ -32,7 +32,8 @@ directo en el escritorio.
    Se cifra con DPAPI para el usuario de Windows y se guarda fuera de la carpeta
    de la aplicación. También puede definirse `GESTIONPYMES_DB` como variable de
    entorno (tiene prioridad).
-3. La aplicación aplica las migraciones versionadas y reinicia.
+3. La aplicación aplica las migraciones versionadas (`001`–`006`). **No se
+   reinicia sola**: cuando termine, cierre y abra la aplicación.
 
 Si la conexión falla, la app **no** cae silenciosamente a datos locales: se
 detiene para evitar divergencias entre equipos.
@@ -58,8 +59,9 @@ comprobante válido**. Para emitir comprobantes reales:
 4. Reiniciar y emitir desde *Fact. electrónica*. Si falta el certificado o AFIP
    rechaza la solicitud, se muestra el error del organismo y no se inventa un CAE.
 
-El módulo de *Contabilidad* genera asientos balanceados y exporta los libros IVA
-Compras/Ventas a CSV para el contador. No reemplaza la presentación de DDJJ.
+El módulo de *Contabilidad* valida el balance en Application y en PostgreSQL y
+exporta los libros IVA Compras/Ventas a **CSV o XLSX** para el contador. No
+reemplaza la presentación de DDJJ.
 
 ## Sucursales (API central)
 
@@ -83,6 +85,9 @@ dos equipos editan la misma fila al mismo tiempo.
 
 *Configuración* → *Backup programado...* permite activar copias automáticas
 cada 1–720 horas, con verificación mediante `pg_restore --list` y retención.
+El temporizador vive en la app: **sólo dispara mientras esté abierta** y con
+permiso de respaldo. Para copias con la app cerrada programe `pg_dump` desde el
+Programador de Windows.
 El menú *Sistema* → *Buscar actualizaciones* consulta GitHub Releases y descarga
 el artefacto a `%AppData%\GestionPymes\actualizaciones`; el reemplazo del EXE en
 uso requiere reiniciar la aplicación.
@@ -93,9 +98,10 @@ uso requiere reiniciar la aplicación.
 .\scripts\compilar.ps1
 ```
 
-Compila, corre 30 pruebas unitarias, el smoke + QA E2E de UI y publica la UI y
-la API (self-contained). El smoke de API corre como paso propio en CI y puede
-ejecutarse manualmente con `powershell -File scripts\smoke-api.ps1`.
+Compila, corre 42 pruebas unitarias, el smoke + QA E2E de UI y publica la UI y
+la API (self-contained) con reemplazo atómico del artefacto. El smoke de API
+corre como paso propio en CI y puede ejecutarse manualmente con
+`powershell -File scripts\smoke-api.ps1`.
 
 Para validar contra PostgreSQL real:
 

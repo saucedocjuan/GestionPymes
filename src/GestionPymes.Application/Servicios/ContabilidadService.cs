@@ -97,10 +97,13 @@ public sealed class ContabilidadService : ServicioBase
                     .OrderBy(m => m.Fecha).ThenBy(m => m.Id))
                 {
                     decimal monto = R2(movimiento.Monto);
-                    if (monto <= 0m || !existentes.Add((OrigenCaja, movimiento.Id))) continue;
+                    if (monto == 0m || !existentes.Add((OrigenCaja, movimiento.Id))) continue;
 
+                    // ARQ-05: el ajuste de arqueo puede ser negativo (faltante).
                     bool ingreso = movimiento.Tipo is TipoMovimientoCaja.Apertura
-                        or TipoMovimientoCaja.Ingreso or TipoMovimientoCaja.Arqueo;
+                        or TipoMovimientoCaja.Ingreso
+                        || (movimiento.Tipo == TipoMovimientoCaja.Arqueo && monto > 0m);
+                    monto = Math.Abs(monto);
                     string concepto = "Caja · " + movimiento.Tipo + " · " + movimiento.Concepto;
                     var asiento = ingreso
                         ? CrearAsiento(movimiento.Fecha, OrigenCaja, movimiento.Id, concepto,
@@ -199,6 +202,14 @@ public sealed class ContabilidadService : ServicioBase
                 Credito = Math.Max(0m, credito)
             });
         }
+
+        // ARQ-06: la regla de negocio deja de ser una convención y se valida
+        // antes de persistir; la migración 005 la replica en PostgreSQL.
+        if (!asiento.Balanceado)
+            throw new InvalidOperationException(
+                $"El asiento {asiento.Numero} no está balanceado: " +
+                $"débito {asiento.Items.Sum(i => i.Debito).ToString("C2")}, " +
+                $"crédito {asiento.Items.Sum(i => i.Credito).ToString("C2")}.");
         return asiento;
     }
 

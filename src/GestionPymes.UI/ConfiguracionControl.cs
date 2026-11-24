@@ -1,5 +1,7 @@
 using System.Drawing;
 using System.Windows.Forms;
+using GestionPymes.Application.Authorization;
+using GestionPymes.Domain;
 using GestionPymes.Domain.Entities;
 using GestionPymes.Infrastructure.Configuracion;
 using GestionPymes.Infrastructure.Persistencia;
@@ -78,7 +80,13 @@ public sealed class ConfiguracionControl : UserControl
         respaldos.FlatAppearance.BorderSize = 0;
         respaldos.Click += (_, _) =>
         {
-            using var dialogo = new FormRespaldos();
+            if (!Permisos.Puede(_app.Sesion.Rol, Modulo.Configuracion, Accion.Editar))
+            {
+                MessageBox.Show("Su rol no puede crear ni restaurar respaldos.", "Respaldos",
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            using var dialogo = new FormRespaldos(_app);
             dialogo.ShowDialog();
         };
 
@@ -105,8 +113,14 @@ public sealed class ConfiguracionControl : UserControl
         dialogo.ShowDialog();
     }
 
-    private static void ConfigurarBase()
+    private void ConfigurarBase()
     {
+        if (!Permisos.Puede(_app.Sesion.Rol, Modulo.Configuracion, Accion.Editar))
+        {
+            MessageBox.Show("Su rol no puede cambiar la base de datos.", "Base de datos",
+                MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
         using var dialogo = new FormCadenaConexion(ConfiguracionConexion.ObtenerCadena());
         if (dialogo.ShowDialog() != DialogResult.OK) return;
         try

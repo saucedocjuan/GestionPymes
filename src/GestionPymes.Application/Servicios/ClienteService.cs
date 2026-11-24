@@ -11,6 +11,7 @@ public sealed class ClienteService : ServicioBase
 
     public IReadOnlyList<Cliente> Listar(string? filtro = null)
     {
+        if (!Autorizar(Modulo.Clientes, Accion.Leer)) return Array.Empty<Cliente>();
         var texto = (filtro ?? string.Empty).Trim();
         return UoW.Clientes.Listar()
             .Where(c => texto.Length == 0
@@ -20,7 +21,7 @@ public sealed class ClienteService : ServicioBase
             .ToList();
     }
 
-    public Cliente? Obtener(int id) => UoW.Clientes.Obtener(id);
+    public Cliente? Obtener(int id) => Autorizar(Modulo.Clientes, Accion.Leer) ? UoW.Clientes.Obtener(id) : null;
 
     public Result Guardar(Cliente cliente)
     {
