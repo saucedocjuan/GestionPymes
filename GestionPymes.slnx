@@ -1,0 +1,13 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/GestionPymes.Application/GestionPymes.Application.csproj" />
+    <Project Path="src/GestionPymes.Domain/GestionPymes.Domain.csproj" />
+    <Project Path="src/GestionPymes.Infrastructure/GestionPymes.Infrastructure.csproj" />
+    <Project Path="src/GestionPymes.UI/GestionPymes.UI.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/GestionPymes.Tests/GestionPymes.Tests.csproj" />
+    <Project Path="tests/GestionPymes.UI.Smoke/GestionPymes.UI.Smoke.csproj" />
+    <Project Path="tests/GestionPymes.DB.Check/GestionPymes.DB.Check.csproj" />
+  </Folder>
+</Solution>

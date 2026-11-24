@@ -1,0 +1,17 @@
+## Build
+bin/
+obj/
+publicacion/
+*.user
+*.suo
+.vs/
+
+## Datos y secretos locales
+datos.json
+conexion.config
+*.dump
+respaldos/
+errores.log
+
+## Herramientas temporales
+.pg-temp/

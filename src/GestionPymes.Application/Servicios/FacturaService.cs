@@ -1,0 +1,163 @@
+using GestionPymes.Application.Abstractions;
+using GestionPymes.Domain;
+using GestionPymes.Domain.Entities;
+using GestionPymes.Domain.Repositories;
+
+namespace GestionPymes.Application.Servicios;
+
+public sealed class FacturaService : ServicioBase
+{
+    private static readonly object CandadoNumeracion = new();
+
+    public FacturaService(IUnitOfWork uow, ICurrentUser usuario, IClock reloj) : base(uow, usuario, reloj) { }
+
+    public IReadOnlyList<Factura> Listar(DateTime? desde = null, DateTime? hasta = null, string? filtro = null)
+    {
+        var texto = (filtro ?? string.Empty).Trim();
+        return UoW.Facturas.Listar()
+            .Where(f => !desde.HasValue || f.Fecha.Date >= desde.Value.Date)
+            .Where(f => !hasta.HasValue || f.Fecha.Date <= hasta.Value.Date)
+            .Where(f => texto.Length == 0 || f.Numero.Contains(texto, StringComparison.OrdinalIgnoreCase)
+                || f.ClienteNombre.Contains(texto, StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(f => f.Fecha).ThenByDescending(f => f.Id).ToList();
+    }
+
+    public Factura? Obtener(int id) => UoW.Facturas.Obtener(id);
+
+    public Result Crear(Factura factura, string clienteNombre)
+    {
+        var autorizacion = Autorizar(Modulo.Facturacion, Accion.Crear);
+        if (!autorizacion) return autorizacion;
+
+        UoW.BloquearNumeracion("factura-" + Reloj.Hoy.Year);
+        if (UoW.Clientes.Obtener(factura.ClienteId) == null)
+            return Result.Fallo("Debe seleccionar un cliente válido.");
+        if (factura.Items.Count == 0)
+            return Result.Fallo("La factura debe tener al menos un ítem.");
+        if (factura.Fecha.Date > Reloj.Hoy)
+            return Result.Fallo("No se puede emitir con fecha futura.");
+
+        foreach (var item in factura.Items)
+        {
+            if (item.Cantidad <= 0) return Result.Fallo("La cantidad de cada ítem debe ser mayor que cero.");
+            if (item.PrecioUnitario < 0) return Result.Fallo("El precio unitario no puede ser negativo.");
+        }
+
+        // Validación previa de stock: evita estados parciales antes de mutar nada.
+        var requerido = factura.Items
+            .Where(i => i.ProductoId.HasValue)
+            .GroupBy(i => i.ProductoId!.Value)
+            .Select(g => new { Id = g.Key, Cantidad = g.Sum(i => i.Cantidad) });
+        foreach (var r in requerido)
+        {
+            var producto = UoW.Productos.ObtenerBloqueado(r.Id);
+            if (producto == null) return Result.Fallo("Uno de los productos ya no existe.");
+            if (producto.Stock < r.Cantidad)
+                return Result.Fallo($"Stock insuficiente en '{producto.Nombre}'. Disponible: {producto.Stock:N2}.");
+        }
+
+        // Los totales se recalculan aquí, nunca se confían al cliente.
+        foreach (var item in factura.Items)
+            item.Subtotal = R2(item.Cantidad * item.PrecioUnitario - item.Descuento);
+        factura.Subtotal = R2(factura.Items.Sum(i => i.Subtotal));
+        factura.Descuento = R2(factura.Items.Sum(i => i.Descuento));
+        factura.TotalIva = R2(factura.Items.Sum(i => i.Subtotal * i.AlicuotaIva / 100m));
+        factura.Total = R2(factura.Subtotal + factura.TotalIva);
+        if (factura.Total <= 0) return Result.Fallo("El total de la factura debe ser mayor que cero.");
+
+        factura.Estado = EstadoComprobante.Pendiente;
+        factura.ClienteNombre = clienteNombre;
+        factura.Numero = SiguienteNumero();
+
+        try
+        {
+            UoW.Facturas.Agregar(factura);
+            foreach (var item in factura.Items)
+            {
+                item.FacturaId = factura.Id;
+                if (item.ProductoId is int productoId)
+                    MovimientosHelper.RegistrarMovimientoStock(UoW, productoId, TipoMovimientoStock.Salida,
+                        item.Cantidad, "Venta factura N° " + factura.Numero, factura.Numero, Reloj.Ahora, UsuarioId);
+            }
+            UoW.Facturas.Actualizar(factura); // conserva los FacturaId en el repositorio
+
+            MovimientosHelper.Agregar(UoW, TipoCuenta.Cliente, factura.ClienteId, factura.Fecha,
+                "Factura N° " + factura.Numero, debito: factura.Total, credito: 0m,
+                comprobante: factura.Numero, formaPago: factura.FormaPago, usuarioId: UsuarioId);
+
+            Auditar(Modulo.Facturacion, Accion.Crear, "Factura", factura.Id, factura.Numero + " · " + factura.Total.ToString("C2"));
+            UoW.GuardarCambios();
+            return Result.Ok();
+        }
+        catch (InvalidOperationException ex)
+        {
+            UoW.DescartarCambios();
+            return Result.Fallo(ex.Message);
+        }
+    }
+
+    public Result MarcarPagada(int id, string formaPago)
+    {
+        var autorizacion = Autorizar(Modulo.Facturacion, Accion.Editar);
+        if (!autorizacion) return autorizacion;
+
+        var factura = UoW.Facturas.Obtener(id);
+        if (factura == null) return Result.Fallo("No se encontró la factura.");
+        if (factura.Estado == EstadoComprobante.Anulada) return Result.Fallo("No se puede cobrar una factura anulada.");
+        if (factura.Estado == EstadoComprobante.Pagada) return Result.Fallo("La factura ya está pagada.");
+
+        decimal acreditado = UoW.MovimientosCuenta.Listar()
+            .Where(m => m.Tipo == TipoCuenta.Cliente && m.Comprobante == factura.Numero)
+            .Sum(m => m.Credito);
+        decimal pendiente = Math.Max(0m, R2(factura.Total - acreditado));
+
+        if (pendiente > 0)
+            MovimientosHelper.Agregar(UoW, TipoCuenta.Cliente, factura.ClienteId, Reloj.Hoy,
+                "Cobro factura N° " + factura.Numero, debito: 0m, credito: pendiente,
+                comprobante: factura.Numero, formaPago: formaPago, usuarioId: UsuarioId);
+
+        factura.Estado = EstadoComprobante.Pagada;
+        factura.FormaPago = string.IsNullOrWhiteSpace(formaPago) ? "Efectivo" : formaPago.Trim();
+        UoW.Facturas.Actualizar(factura);
+        Auditar(Modulo.Facturacion, Accion.Editar, "Factura", factura.Id, "Cobro " + factura.Numero);
+        UoW.GuardarCambios();
+        return Result.Ok();
+    }
+
+    public Result Anular(int id)
+    {
+        var autorizacion = Autorizar(Modulo.Facturacion, Accion.Eliminar);
+        if (!autorizacion) return autorizacion;
+
+        var factura = UoW.Facturas.Obtener(id);
+        if (factura == null) return Result.Fallo("No se encontró la factura.");
+        if (factura.Estado == EstadoComprobante.Anulada) return Result.Fallo("La factura ya está anulada.");
+
+        foreach (var item in factura.Items.Where(i => i.ProductoId.HasValue))
+            MovimientosHelper.RegistrarMovimientoStock(UoW, item.ProductoId!.Value, TipoMovimientoStock.Entrada,
+                item.Cantidad, "Anulación factura N° " + factura.Numero, factura.Numero, Reloj.Ahora, UsuarioId);
+
+        factura.Estado = EstadoComprobante.Anulada;
+        MovimientosHelper.RevertirComprobante(UoW, TipoCuenta.Cliente, factura.ClienteId, factura.Numero, UsuarioId);
+        UoW.Facturas.Actualizar(factura);
+        Auditar(Modulo.Facturacion, Accion.Eliminar, "Factura", factura.Id, "Anulación " + factura.Numero);
+        UoW.GuardarCambios();
+        return Result.Ok();
+    }
+
+    private string SiguienteNumero()
+    {
+        lock (CandadoNumeracion)
+        {
+            int anio = Reloj.Hoy.Year;
+            string prefijo = anio + "-";
+            int maximo = UoW.Facturas.Listar()
+                .Where(f => f.Numero.StartsWith(prefijo, StringComparison.Ordinal))
+                .Select(f => f.Numero[prefijo.Length..])
+                .Where(s => int.TryParse(s, out _))
+                .Select(int.Parse)
+                .DefaultIfEmpty(0).Max();
+            return prefijo + (maximo + 1).ToString("D4");
+        }
+    }
+}

@@ -1,0 +1,252 @@
+﻿using System.Collections;
+using System.IO.Compression;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Text;
+using GestionPymes.Application.Abstractions;
+using GestionPymes.Application.Servicios;
+using GestionPymes.Domain;
+using GestionPymes.Domain.Entities;
+using GestionPymes.Domain.Repositories;
+using GestionPymes.Infrastructure.Persistencia;
+using GestionPymes.Infrastructure.Seguridad;
+using GestionPymes.Infrastructure.Tiempo;
+using GestionPymes.UI;
+using GestionPymes.UI.Impresion;
+
+int fallos = 0;
+string archivo = Path.Combine(Path.GetTempPath(), "gp-smoke-" + Guid.NewGuid().ToString("N") + ".json");
+IUnitOfWork uow = new UnidadDeTrabajoMemoria(archivo);
+IClock reloj = new RelojSistema();
+IPasswordHasher hasher = new PasswordHasher();
+var sesion = new SesionActual();
+var app = new ServiciosApp(uow, sesion, reloj, hasher);
+sesion.Iniciar(new Usuario { Id = 1, Nombre = "Smoke", Rol = Rol.Administrador });
+
+void Verificar(string nombre, bool condicion)
+{
+    Console.WriteLine((condicion ? "PASS  " : "FAIL  ") + nombre);
+    if (!condicion) fallos++;
+}
+
+try
+{
+    var hilo = new Thread(() =>
+    {
+        void Probar(string nombre, Func<Control> fabrica)
+        {
+            try
+            {
+                using var control = fabrica();
+                control.CreateControl();
+                Console.WriteLine("PASS  " + nombre);
+            }
+            catch (Exception ex)
+            {
+                fallos++;
+                Console.WriteLine("FAIL  " + nombre + " -> " + ex.GetType().Name + ": " + ex.Message);
+            }
+        }
+
+        Probar("DashboardControl", () => new DashboardControl(app));
+        Probar("CrudControl<Cliente>", () => CrudControl<Cliente>.ParaClientes(app));
+        Probar("CrudControl<Proveedor>", () => CrudControl<Proveedor>.ParaProveedores(app));
+        Probar("CrudControl<Producto>", () => CrudControl<Producto>.ParaProductos(app));
+        Probar("InventarioControl", () => new InventarioControl(app));
+        Probar("FacturasControl", () => new FacturasControl(app));
+        Probar("ComprasControl", () => new ComprasControl(app));
+        Probar("CuentasControl", () => new CuentasControl(app));
+        Probar("ReportesControl", () => new ReportesControl(app));
+        Probar("UsuariosControl", () => new UsuariosControl(app));
+        Probar("ConfiguracionControl", () => new ConfiguracionControl(app));
+        Probar("FacturaEditor", () => new FacturaEditor(app));
+        Probar("CompraEditor", () => new CompraEditor(app));
+        Probar("FormPrincipal", () => new FormPrincipal(app));
+
+        // --- Flujo E2E: interacción real con los controles ---
+        using var clientesUi = CrudControl<Cliente>.ParaClientes(app);
+        clientesUi.CreateControl();
+        var camposCliente = Campos(clientesUi);
+        Escribir(camposCliente["RazonSocial"], "Cliente QA E2E");
+        Escribir(camposCliente["Documento"], "DOC-E2E-001");
+        Escribir(camposCliente["Telefono"], "555-0100");
+        Escribir(camposCliente["Activo"], "true");
+        boton(clientesUi, "Guardar").PerformClick();
+        var cliente = app.Clientes.Listar().FirstOrDefault(c => c.RazonSocial == "Cliente QA E2E");
+
+        using var productosUi = CrudControl<Producto>.ParaProductos(app);
+        productosUi.CreateControl();
+        var camposProducto = Campos(productosUi);
+        Escribir(camposProducto["Codigo"], "SKU-E2E-001");
+        Escribir(camposProducto["Nombre"], "Producto QA E2E");
+        Escribir(camposProducto["PrecioVenta"], "150");
+        Escribir(camposProducto["Stock"], "10");
+        Escribir(camposProducto["AlicuotaIva"], "21");
+        Escribir(camposProducto["Activo"], "true");
+        boton(productosUi, "Guardar").PerformClick();
+        var producto = app.Productos.Listar().FirstOrDefault(p => p.Codigo == "SKU-E2E-001");
+
+        Verificar("E2E alta de cliente y producto desde la UI", cliente != null && producto != null);
+        if (cliente == null || producto == null) return;
+
+        using var editor = new FacturaEditor(app);
+        editor.Show(); // fuerza el binding del DataSource antes de seleccionar
+        ((ComboBox)Campo(editor, "_cliente")).SelectedIndex = 0;
+        ((ComboBox)Campo(editor, "_producto")).SelectedIndex = 0;
+        ((NumericUpDown)Campo(editor, "_cantidad")).Value = 2m;
+        ((NumericUpDown)Campo(editor, "_precio")).Value = 150m;
+        ((NumericUpDown)Campo(editor, "_iva")).Value = 21m;
+        var botonAgregar = boton(editor, "Agregar ítem");
+        botonAgregar.CreateControl();
+        botonAgregar.PerformClick();
+        boton(editor, "Guardar factura").PerformClick();
+        var factura = app.Facturas.Listar().FirstOrDefault(f => f.ClienteId == cliente.Id);
+        Verificar("E2E factura creada desde FacturaEditor", factura != null && factura.Items.Count == 1);
+        Verificar("E2E stock descontado por la factura", app.Productos.Obtener(producto.Id)!.Stock == 8m);
+        if (factura == null) return;
+
+        using var cerrador = new CerradorMensajes("Facturación");
+        using var contenedor = new Form { Size = new Size(1000, 700) };
+        contenedor.Show();
+        using var facturasUi = new FacturasControl(app); // se crea con la factura ya persistida
+        contenedor.Controls.Add(facturasUi);
+        contenedor.Controls.Add(facturasUi);
+        facturasUi.CreateControl();
+        contenedor.PerformLayout();
+        facturasUi.PerformLayout();
+        facturasUi.Refresh();
+        Application.DoEvents();
+        var grilla = (DataGridView)Campo(facturasUi, "_grilla");
+        var fila = grilla.Rows.Cast<DataGridViewRow>()
+            .FirstOrDefault(r => r.Cells["Id"].Value is int id && id == factura.Id);
+        if (fila != null) grilla.CurrentCell = fila.Cells["Id"];
+        boton(facturasUi, "Marcar pagada").PerformClick();
+        Verificar("E2E cobro desde FacturasControl",
+            app.Facturas.Obtener(factura.Id)!.Estado == EstadoComprobante.Pagada);
+        boton(facturasUi, "Anular").PerformClick();
+        Verificar("E2E anulación desde FacturasControl",
+            app.Facturas.Obtener(factura.Id)!.Estado == EstadoComprobante.Anulada);
+        Verificar("E2E stock restaurado tras anulación", app.Productos.Obtener(producto.Id)!.Stock == 10m);
+
+        using var clave = new FormCambiarClave(app, obligatorio: false);
+        clave.Show();
+        Escribir((Control)Campo(clave, "_actual"), "Admin1234!");
+        Escribir((Control)Campo(clave, "_nueva"), "Nueva12345!");
+        Escribir((Control)Campo(clave, "_confirmar"), "Nueva12345!");
+        boton(clave, "Guardar contraseña").PerformClick();
+        Verificar("E2E cambio de contraseña desde FormCambiarClave",
+            app.Auth.Iniciar("admin", "Nueva12345!") && !app.Auth.Iniciar("admin", "Admin1234!"));
+
+        string rutaPdf = Path.Combine(Path.GetTempPath(), "gp-smoke-" + Guid.NewGuid().ToString("N") + ".pdf");
+        string rutaXlsx = Path.Combine(Path.GetTempPath(), "gp-smoke-" + Guid.NewGuid().ToString("N") + ".xlsx");
+        try
+        {
+            PdfSimple.Guardar(rutaPdf, "Prueba", new[] { "Línea 1", "Línea 2" });
+            XlsxSimple.Guardar(rutaXlsx, "Reporte", new List<IReadOnlyList<object?>>
+            {
+                new object?[] { "Producto", "Stock" },
+                new object?[] { "QA E2E", 10m }
+            });
+            bool pdfOk = Encoding.ASCII.GetString(File.ReadAllBytes(rutaPdf), 0, 5) == "%PDF-";
+            bool xlsxOk;
+            using (var zip = ZipFile.OpenRead(rutaXlsx))
+                xlsxOk = zip.GetEntry("xl/worksheets/sheet1.xml") != null;
+            Verificar("E2E generación de PDF y Excel válidos", pdfOk && xlsxOk);
+        }
+        finally
+        {
+            try { File.Delete(rutaPdf); } catch (IOException) { }
+            try { File.Delete(rutaXlsx); } catch (IOException) { }
+        }
+    });
+    hilo.SetApartmentState(ApartmentState.STA);
+    hilo.Start();
+    hilo.Join();
+}
+catch (Exception ex)
+{
+    fallos++;
+    Console.WriteLine("FAIL  E2E -> " + ex.GetType().Name + ": " + ex.Message);
+}
+finally
+{
+    try { File.Delete(archivo); } catch (IOException) { }
+}
+
+Console.WriteLine("RESULTADO: " + (fallos == 0 ? "OK" : fallos + " fallos"));
+return fallos == 0 ? 0 : 1;
+
+static object Campo(object objeto, string nombre) =>
+    objeto.GetType().GetField(nombre, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(objeto)!;
+
+static Dictionary<string, Control> Campos(object crud) => (Dictionary<string, Control>)Campo(crud, "_controles");
+
+static void Escribir(Control control, string valor)
+{
+    switch (control)
+    {
+        case TextBox texto: texto.Text = valor; break;
+        case NumericUpDown numero: numero.Value = decimal.Parse(valor, System.Globalization.CultureInfo.InvariantCulture); break;
+        case ComboBox combo: combo.Text = valor; break;
+        case CheckBox casilla: casilla.Checked = bool.Parse(valor); break;
+        default: throw new InvalidOperationException("Control no soportado: " + control.GetType().Name);
+    }
+}
+
+static IEnumerable<Button> TodosLosBotones(Control raiz)
+{
+    foreach (Control control in raiz.Controls)
+    {
+        if (control is Button b) yield return b;
+        foreach (var hijo in TodosLosBotones(control)) yield return hijo;
+    }
+}
+
+static Button boton(Control raiz, string texto)
+{
+    foreach (Control control in raiz.Controls)
+    {
+        if (control is Button b && b.Text == texto) return b;
+        try
+        {
+            var encontrado = boton(control, texto);
+            if (encontrado != null) return encontrado;
+        }
+        catch (InvalidOperationException) { }
+    }
+    throw new InvalidOperationException("No se encontró el botón: " + texto);
+}
+
+/// <summary>Cierra los MessageBox modales que surgen al cobrar o anular, para que el flujo no se detenga.</summary>
+internal sealed class CerradorMensajes : IDisposable
+{
+    private readonly Thread _hilo;
+    private volatile bool _activo = true;
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern IntPtr FindWindow(string? clase, string? titulo);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr PostMessage(IntPtr ventana, uint mensaje, IntPtr w, IntPtr l);
+
+    public CerradorMensajes(string titulo)
+    {
+        _hilo = new Thread(() =>
+        {
+            while (_activo)
+            {
+                IntPtr ventana = FindWindow("#32770", titulo);
+                if (ventana != IntPtr.Zero) PostMessage(ventana, 0x0010, IntPtr.Zero, IntPtr.Zero); // WM_CLOSE
+                Thread.Sleep(25);
+            }
+        });
+        _hilo.IsBackground = true;
+        _hilo.Start();
+    }
+
+    public void Dispose()
+    {
+        _activo = false;
+        _hilo.Join(1000);
+    }
+}
