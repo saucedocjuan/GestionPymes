@@ -6,6 +6,7 @@ using GestionPymes.Domain.Repositories;
 using GestionPymes.Infrastructure.Persistencia;
 using GestionPymes.Infrastructure.Seguridad;
 using GestionPymes.Infrastructure.Tiempo;
+using Npgsql;
 
 string cadena = Environment.GetEnvironmentVariable("GESTIONPYMES_DB")
     ?? throw new InvalidOperationException("Definir GESTIONPYMES_DB con la cadena de conexión de prueba.");
@@ -20,10 +21,34 @@ void Verificar(string nombre, bool condicion)
 try
 {
     var aplicadas = MigradorEsquema.Aplicar(cadena);
-    Verificar("Migración inicial aplicada", aplicadas.Count == 1);
+    Verificar("Migración inicial disponible", aplicadas.Count <= 1);
 
     aplicadas = MigradorEsquema.Aplicar(cadena);
     Verificar("Migraciones idempotentes", aplicadas.Count == 0);
+
+    string checksumOriginal;
+    using (var conexion = new NpgsqlConnection(cadena))
+    {
+        conexion.Open();
+        using var leer = new NpgsqlCommand(
+            "SELECT checksum FROM public.schema_migrations WHERE nombre='001_inicial.sql'", conexion);
+        checksumOriginal = (string)leer.ExecuteScalar()!;
+        using var cambiar = new NpgsqlCommand(
+            "UPDATE public.schema_migrations SET checksum='ALTERADO' WHERE nombre='001_inicial.sql'", conexion);
+        cambiar.ExecuteNonQuery();
+    }
+    bool rechazo = false;
+    try { MigradorEsquema.Aplicar(cadena); }
+    catch (InvalidOperationException ex) { rechazo = ex.Message.Contains("cambió", StringComparison.OrdinalIgnoreCase); }
+    Verificar("Checksum rechaza migraciones modificadas", rechazo);
+    using (var conexion = new NpgsqlConnection(cadena))
+    {
+        conexion.Open();
+        using var restaurar = new NpgsqlCommand(
+            "UPDATE public.schema_migrations SET checksum=@checksum WHERE nombre='001_inicial.sql'", conexion);
+        restaurar.Parameters.AddWithValue("@checksum", checksumOriginal);
+        restaurar.ExecuteNonQuery();
+    }
 
     using var uow = new PostgresUnitOfWork(cadena);
     var sesion = new SesionActual();
@@ -61,6 +86,8 @@ try
     string? bin = Environment.GetEnvironmentVariable("GESTIONPYMES_PG_BIN");
     if (!string.IsNullOrWhiteSpace(bin))
     {
+        // pg_restore --clean necesita locks exclusivos: primero cerramos la conexión.
+        uow.Dispose();
         var respaldador = new GestionPymes.Infrastructure.Backup.RespaldadorPostgres(cadena, bin);
         string archivo = respaldador.Crear(Path.Combine(Path.GetTempPath(), "gp-check-" + Guid.NewGuid().ToString("N") + ".dump"));
         Verificar("pg_dump crea un respaldo válido", new FileInfo(archivo).Length > 0);

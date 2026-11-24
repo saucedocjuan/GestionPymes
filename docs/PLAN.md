@@ -20,8 +20,8 @@
 
 ## Pendencia honesta
 
-- El esquema y el `IUnitOfWork` PostgreSQL se probaron contra una instancia real
-  (11/11 checks); el backup está en verificación.
+- Esquema, `IUnitOfWork`, checksum de migraciones, rollback, `pg_dump` y `pg_restore`
+  probados contra una instancia PostgreSQL real (14/14 checks).
 - No hay firma de código del ejecutable ni MSI; el instalador es portable.
 - La concurrencia multiusuario se implementó con locks de BD, pero no se hizo una
   prueba de carga con varios clientes simultáneos.
