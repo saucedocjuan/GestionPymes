@@ -399,17 +399,22 @@ nombres de columna que usan la selección por `Id` y las exportaciones.
 
 - Cabecera azul `#1E406E` con texto en negrita, filas alternas gris claro,
   tipografía Segoe UI y selección de fila completa.
-- `AutoSizeColumnsMode.Fill` con pesos por tipo de columna (Ids, fechas,
-  importes, estados) y doble buffer para evitar parpadeo con listas grandes.
-- Encabezados legibles (`Precio venta`, `Razón social`, `Nombre usuario`),
-  fechas `dd/MM/yyyy` e importes `N2` alineados a la derecha.
-- Booleanos como Sí/No en verde/rojo; estados Pagada/Aprobada/Pendiente/
-  Anulada coloreados; stock por debajo del mínimo e importes negativos en rojo.
+- Doble buffer para evitar parpadeo con listas grandes. Se respetan los anchos
+  originales de columna: no se fuerza `AutoSizeColumnsMode.Fill`.
+- Fechas `dd/MM/yyyy` e importes `N2` alineados a la derecha (solo formato
+  visual; los valores y los nombres de columna no se modifican).
+- Estados Pagada/Aprobada/Pendiente/Anulada y booleanos coloreados; stock por
+  debajo del mínimo e importes negativos en rojo.
 - Tooltips en textos largos y en el aviso de stock mínimo.
+
+Tras una revisión se retiraron el renombrado de encabezados, la conversión de
+booleanos a Sí/No y el redimensionado forzado, porque podían interpretarse como
+datos cambiados o recortados. El estilo final es exclusivamente visual.
 
 **Verificación:** build Release con 0 advertencias y 0 errores, 42/42 pruebas
 de dominio y smoke UI con comprobaciones explícitas de estilo en las 21 grillas
 más los flujos E2E existentes. Vista en vivo contra `gestionpymes_repuestos`:
 420 productos, 140 clientes, 260 facturas, 165 compras y 9 usuarios con el
-estilo aplicado. Evidencia en `docs/evidencia/gestionpymes-grillas.txt` y
-`gestionpymes-grillas.png` del repositorio de GestionLogistica.
+estilo aplicado. Evidencia en `docs/evidencia/gestionpymes-grillas.txt` del
+repositorio de GestionLogistica (la captura de pantalla inicial se descartó por
+haber registrado una ventana ajena a la aplicación).

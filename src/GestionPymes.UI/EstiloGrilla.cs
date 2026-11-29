@@ -42,7 +42,8 @@ internal static class EstiloGrilla
         grilla.ReadOnly = true;
         grilla.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
         grilla.MultiSelect = false;
-        grilla.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
+        // No se fuerza AutoSizeColumnsMode: se respeta el ancho que cada pantalla
+        // ya definio. Forzar Fill reducia columnas de texto y recortaba datos.
         grilla.AutoSizeRowsMode = DataGridViewAutoSizeRowsMode.None;
         grilla.BackgroundColor = Color.White;
         grilla.GridColor = BordeSuave;
@@ -84,42 +85,28 @@ internal static class EstiloGrilla
         foreach (DataGridViewColumn columna in grilla.Columns)
         {
             columna.SortMode = DataGridViewColumnSortMode.Automatic;
-            // Las grillas de editor tienen encabezados escritos a mano ("Código", "Dto."): no se pisan.
-            if (columna.HeaderText == columna.Name) columna.HeaderText = Etiqueta(columna.Name);
-            columna.MinimumWidth = 70;
+            // No se renombran encabezados: los nombres originales son los que
+            // usan los usuarios y las exportaciones.
             columna.ToolTipText = "Ordenar por " + columna.HeaderText;
 
             string nombre = columna.Name;
             if (nombre is "Id" or "IdProducto" or "IdCliente" or "IdProveedor" or "CajaId" or "DepositoId")
             {
-                columna.MinimumWidth = 55;
-                columna.FillWeight = 10;
                 columna.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;
             }
             else if (nombre.Contains("Fecha", StringComparison.OrdinalIgnoreCase)
                      || nombre.Contains("Vencimiento", StringComparison.OrdinalIgnoreCase))
             {
                 columna.DefaultCellStyle.Format = "dd/MM/yyyy";
-                columna.FillWeight = 90;
-            }
-            else if (nombre.Contains("Estado", StringComparison.OrdinalIgnoreCase))
-            {
-                columna.FillWeight = 90;
             }
             else if (EsMoneda(nombre))
             {
                 columna.DefaultCellStyle.Format = "N2";
                 columna.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleRight;
-                columna.FillWeight = 100;
             }
             else if (nombre is "Activo" or "Electronico")
             {
-                columna.FillWeight = 70;
                 columna.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;
-            }
-            else
-            {
-                columna.FillWeight = 130;
             }
         }
     }
@@ -133,7 +120,7 @@ internal static class EstiloGrilla
 
         if (e.Value is bool b)
         {
-            e.Value = b ? "Sí" : "No";
+            // Solo color: se conserva el valor original (True/False).
             estilo.ForeColor = b ? Verde : Rojo;
             estilo.Alignment = DataGridViewContentAlignment.MiddleCenter;
         }
@@ -146,11 +133,11 @@ internal static class EstiloGrilla
         {
             if (texto.Contains("Anulad", StringComparison.OrdinalIgnoreCase)
                 || texto.Contains("Rechazad", StringComparison.OrdinalIgnoreCase)
-                || texto == "No")
+                || texto is "No" or "False")
                 estilo.ForeColor = Rojo;
             else if (texto.Contains("Pagad", StringComparison.OrdinalIgnoreCase)
                      || texto.Contains("Aprob", StringComparison.OrdinalIgnoreCase)
-                     || texto == "Sí")
+                     || texto is "Sí" or "True")
                 estilo.ForeColor = Verde;
             else if (texto.Contains("Pendiente", StringComparison.OrdinalIgnoreCase))
                 estilo.ForeColor = Ambar;
@@ -177,11 +164,4 @@ internal static class EstiloGrilla
             .Any(n => nombre.Equals(n, StringComparison.OrdinalIgnoreCase)
                    || nombre.EndsWith(n, StringComparison.OrdinalIgnoreCase));
 
-    private static string Etiqueta(string nombre)
-    {
-        if (string.IsNullOrEmpty(nombre)) return nombre;
-        var texto = string.Concat(nombre.Select((c, i) =>
-            i > 0 && char.IsUpper(c) ? " " + char.ToLowerInvariant(c) : char.ToLowerInvariant(c).ToString()));
-        return char.ToUpperInvariant(texto[0]) + texto[1..];
-    }
 }

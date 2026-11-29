@@ -76,8 +76,9 @@ try
             bool ok = campos.All(campo =>
             {
                 var grilla = (DataGridView)Campo(control, campo);
-                return grilla.AutoSizeColumnsMode == DataGridViewAutoSizeColumnsMode.Fill
+                return grilla.ReadOnly
                     && !grilla.RowHeadersVisible
+                    && !grilla.AllowUserToAddRows
                     && grilla.SelectionMode == DataGridViewSelectionMode.FullRowSelect
                     && grilla.ColumnHeadersDefaultCellStyle.BackColor != System.Drawing.Color.White
                     && grilla.AlternatingRowsDefaultCellStyle.BackColor != System.Drawing.Color.White;
