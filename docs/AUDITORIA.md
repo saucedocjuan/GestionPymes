@@ -336,3 +336,57 @@ $env:GESTIONPYMES_PG_BIN='E:\temp\opencode\pg\pgsql\bin'
 dotnet run --project tests/GestionPymes.DB.Check -c Release --no-build --nologo
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\smoke-api.ps1
 ```
+
+---
+
+## 9. Dataset operativo de repuestos y reverificación (2026-11-29)
+
+Se cargó un dataset de empresa de repuestos en la base aislada
+`gestionpymes_repuestos` del cluster `127.0.0.1:55432`. **No** se usó
+`5432/gestionpymes_dev` (instancia ajena). La carga se hizo enteramente desde
+la capa Application (`ServiciosApp`: clientes, productos, lotes, transferencias,
+facturas, cobros, compras, pagos, caja, asientos y facturación electrónica), sin
+inserciones directas por SQL ni migraciones destructivas. Las credenciales de
+demo y la clave de API quedan fuera del repositorio, en `E:\temp\opencode\pg`.
+
+**Cantidades verificadas en PostgreSQL:**
+
+| Entidad | Filas |
+|---|---:|
+| Clientes (talleres, concesionarias, flotas) | 140 |
+| Proveedores de repuestos | 64 |
+| Productos con SKU `RP-####` | 420 |
+| Facturas / ítems | 260 / 675 |
+| Compras / ítems | 165 / 326 |
+| Movimientos de stock | 1.691 |
+| Movimientos de cuenta / aplicaciones | 664 / 239 |
+| Lotes con vencimiento | 180 |
+| Asientos contables / partidas | 503 / 1.431 |
+| Comprobantes electrónicos simulados | 45 |
+| Usuarios (admin, ventas, almacén, consulta, supervisor) | 9 |
+| Cajas / movimientos / arqueos | 3 / 78 / 3 |
+| Reportes guardados | 8 |
+| Auditoría | 2.176 (crece con cada operación verificada) |
+| **Total de filas comprobadas al cierre** | **9.080** |
+
+**Consistencia real:** 0 asientos desbalanceados, 0 facturas con totales
+incorrectos, 0 productos con stock negativo, 0 productos activos por debajo del
+mínimo, 45 comprobantes electrónicos emitidos en modo simulado. La empresa
+configurada quedó como «Repuestos del Sur S.A.».
+
+**API con datos reales:** API self-contained en `http://127.0.0.1:5081`,
+`/api/sync/pull` devolvió 140 clientes, 64 proveedores y 420 productos; dos
+`/api/sync/push` idempotentes con una entidad existente no duplicaron filas;
+sin `X-Api-Key` se obtuvo 401 y con `tipo=invalido` 400. Evidencia en
+`docs/evidencia/gestionpymes-dataset-api.txt` del repositorio de GestionLogistica.
+
+**UI con datos reales:** `conexion.config` cifrado con DPAPI del usuario
+(entropy `GestionPymes.v0.2`) apunta a la base nueva; la UI publicada inició
+sesión con `admin` y la credencial de demo (guardada fuera del repo), abrió
+`Gestión PYME` y ejecutó «Calcular KPIs» en Reportes avanzados. Evidencia en
+`docs/evidencia/gestionpymes-dataset-ui.txt` y las capturas
+`gestionpymes-dataset-login.png` / `gestionpymes-dataset-ui.png`.
+
+**Límite honesto:** los comprobantes electrónicos son simulados; el dataset es
+de prueba y no sustituye una carga de producción ni una prueba de concurrencia
+multiusuario.
