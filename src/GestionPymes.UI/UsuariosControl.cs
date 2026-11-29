@@ -46,6 +46,7 @@ public sealed class UsuariosControl : UserControl
             _clave.Clear();
             _confirmar.Clear();
         };
+        EstiloGrilla.Aplicar(_grilla);
         Refrescar();
     }
 

@@ -62,12 +62,17 @@ public sealed class TesoreriaControl : UserControl
         Refrescar();
     }
 
-    private static DataGridView NuevaGrilla() => new()
+    private static DataGridView NuevaGrilla()
     {
-        ReadOnly = true, AutoGenerateColumns = true, AllowUserToAddRows = false,
-        Dock = DockStyle.Fill, BackgroundColor = Color.White, BorderStyle = BorderStyle.None,
-        SelectionMode = DataGridViewSelectionMode.FullRowSelect
-    };
+        var grilla = new DataGridView
+        {
+            ReadOnly = true, AutoGenerateColumns = true, AllowUserToAddRows = false,
+            Dock = DockStyle.Fill, BackgroundColor = Color.White, BorderStyle = BorderStyle.None,
+            SelectionMode = DataGridViewSelectionMode.FullRowSelect
+        };
+        EstiloGrilla.Aplicar(grilla);
+        return grilla;
+    }
 
     private static TabPage NuevaPagina(string texto, DataGridView grilla)
     {

@@ -33,6 +33,7 @@ public sealed class DashboardControl : UserControl
         Controls.Add(lista);
         Controls.Add(tarjetas);
         Controls.Add(titulo);
+        EstiloGrilla.Aplicar(_grilla);
         Actualizar();
     }
 

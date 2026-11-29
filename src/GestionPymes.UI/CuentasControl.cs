@@ -46,6 +46,8 @@ public sealed class CuentasControl : UserControl
         Controls.Add(panel);
         Controls.Add(filas);
         Controls.Add(titulo);
+        EstiloGrilla.Aplicar(_grilla);
+        EstiloGrilla.Aplicar(_vencimientos);
         CargarEntidades();
     }
 

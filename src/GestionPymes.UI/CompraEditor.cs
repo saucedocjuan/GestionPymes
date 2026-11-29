@@ -54,6 +54,7 @@ public sealed class CompraEditor : Form
 
         foreach (var (nombre, ancho) in new[] { ("Código", 120), ("Descripción", 230), ("Cantidad", 100), ("Precio", 120), ("Subtotal", 130) })
             _items.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = nombre, Width = ancho });
+        EstiloGrilla.Aplicar(_items);
         var totalPanel = new Panel { Dock = DockStyle.Bottom, Height = 52, Padding = new Padding(12) };
         totalPanel.Controls.Add(_totales);
         var botones = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 56, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(12) };

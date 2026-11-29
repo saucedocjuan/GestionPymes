@@ -50,6 +50,7 @@ public sealed class SucursalesControl : UserControl
         Controls.Add(_estado);
         Controls.Add(acciones);
         Controls.Add(titulo);
+        EstiloGrilla.Aplicar(_grilla);
         Refrescar();
     }
 

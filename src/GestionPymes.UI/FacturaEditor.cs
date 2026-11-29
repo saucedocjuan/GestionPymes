@@ -67,6 +67,7 @@ public sealed class FacturaEditor : Form
 
         foreach (var (nombre, ancho) in new[] { ("Código", 120), ("Descripción", 220), ("Cantidad", 90), ("Precio", 100), ("Dto.", 90), ("IVA %", 70), ("Subtotal", 110) })
             _items.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = nombre, Width = ancho });
+        EstiloGrilla.Aplicar(_items);
         var resultado = new Panel { Dock = DockStyle.Bottom, Height = 52, Padding = new Padding(12) };
         resultado.Controls.Add(_totales);
         var botones = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 56, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(12) };

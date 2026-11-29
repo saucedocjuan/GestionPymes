@@ -37,6 +37,7 @@ public sealed class ReportesControl : UserControl
         Controls.Add(panel);
         Controls.Add(filas);
         Controls.Add(titulo);
+        EstiloGrilla.Aplicar(_grilla);
         Generar(null, EventArgs.Empty);
     }
 

@@ -61,6 +61,7 @@ public sealed class ElectronicaControl : UserControl
         Controls.Add(acciones);
         Controls.Add(_advertencia);
         Controls.Add(titulo);
+        EstiloGrilla.Aplicar(_grilla);
 
         _advertencia.Visible = _app.Configuracion.Obtener().ElectronicoModoSimulado;
         Refrescar();

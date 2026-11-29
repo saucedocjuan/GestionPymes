@@ -36,6 +36,7 @@ public sealed class ComprasControl : UserControl
         Controls.Add(panel);
         Controls.Add(acciones);
         Controls.Add(titulo);
+        EstiloGrilla.Aplicar(_grilla);
         Refrescar();
     }
 

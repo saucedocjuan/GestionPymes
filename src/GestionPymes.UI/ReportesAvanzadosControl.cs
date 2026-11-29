@@ -65,12 +65,17 @@ public sealed class ReportesAvanzadosControl : UserControl
         Text = texto, AutoSize = true, Padding = new Padding(2, 10, 4, 0), Font = new Font("Segoe UI", 9)
     };
 
-    private static DataGridView NuevaGrilla() => new()
+    private static DataGridView NuevaGrilla()
     {
-        ReadOnly = true, AutoGenerateColumns = true, AllowUserToAddRows = false,
-        Dock = DockStyle.Fill, BackgroundColor = Color.White, BorderStyle = BorderStyle.None,
-        SelectionMode = DataGridViewSelectionMode.FullRowSelect
-    };
+        var grilla = new DataGridView
+        {
+            ReadOnly = true, AutoGenerateColumns = true, AllowUserToAddRows = false,
+            Dock = DockStyle.Fill, BackgroundColor = Color.White, BorderStyle = BorderStyle.None,
+            SelectionMode = DataGridViewSelectionMode.FullRowSelect
+        };
+        EstiloGrilla.Aplicar(grilla);
+        return grilla;
+    }
 
     private static Panel PanelGrilla(DataGridView grilla, string texto)
     {

@@ -69,6 +69,40 @@ try
         Probar("CompraEditor", () => new CompraEditor(app));
         Probar("FormPrincipal", () => new FormPrincipal(app));
 
+        void VerificarEstilo(string nombre, Func<Control> fabrica, params string[] campos)
+        {
+            using var control = fabrica();
+            control.CreateControl();
+            bool ok = campos.All(campo =>
+            {
+                var grilla = (DataGridView)Campo(control, campo);
+                return grilla.AutoSizeColumnsMode == DataGridViewAutoSizeColumnsMode.Fill
+                    && !grilla.RowHeadersVisible
+                    && grilla.SelectionMode == DataGridViewSelectionMode.FullRowSelect
+                    && grilla.ColumnHeadersDefaultCellStyle.BackColor != System.Drawing.Color.White
+                    && grilla.AlternatingRowsDefaultCellStyle.BackColor != System.Drawing.Color.White;
+            });
+            Verificar("Estilo grilla " + nombre, ok);
+        }
+
+        VerificarEstilo("DashboardControl", () => new DashboardControl(app), "_grilla");
+        VerificarEstilo("CrudControl<Cliente>", () => CrudControl<Cliente>.ParaClientes(app), "_grid");
+        VerificarEstilo("CrudControl<Producto>", () => CrudControl<Producto>.ParaProductos(app), "_grid");
+        VerificarEstilo("FacturasControl", () => new FacturasControl(app), "_grilla");
+        VerificarEstilo("ComprasControl", () => new ComprasControl(app), "_grilla");
+        VerificarEstilo("InventarioControl", () => new InventarioControl(app), "_grilla");
+        VerificarEstilo("CuentasControl", () => new CuentasControl(app), "_grilla", "_vencimientos");
+        VerificarEstilo("UsuariosControl", () => new UsuariosControl(app), "_grilla");
+        VerificarEstilo("ElectronicaControl", () => new ElectronicaControl(app), "_grilla");
+        VerificarEstilo("ContabilidadControl", () => new ContabilidadControl(app), "_grilla");
+        VerificarEstilo("TesoreriaControl", () => new TesoreriaControl(app),
+            "_grillaCajas", "_grillaMovimientos", "_grillaArqueos", "_grillaBancos", "_grillaTarjetas");
+        VerificarEstilo("SucursalesControl", () => new SucursalesControl(app), "_grilla");
+        VerificarEstilo("ReportesControl", () => new ReportesControl(app), "_grilla");
+        VerificarEstilo("ReportesAvanzadosControl", () => new ReportesAvanzadosControl(app), "_resultados", "_guardados");
+        VerificarEstilo("FacturaEditor", () => new FacturaEditor(app), "_items");
+        VerificarEstilo("CompraEditor", () => new CompraEditor(app), "_items");
+
         // --- Flujo E2E: interacción real con los controles ---
         using var clientesUi = CrudControl<Cliente>.ParaClientes(app);
         clientesUi.CreateControl();

@@ -47,6 +47,7 @@ public sealed class InventarioControl : UserControl
         Controls.Add(v3);
         Controls.Add(filas);
         Controls.Add(titulo);
+        EstiloGrilla.Aplicar(_grilla);
         CargarProductos();
         CargarDepositos();
         Refrescar();

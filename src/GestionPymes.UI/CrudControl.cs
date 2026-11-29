@@ -90,6 +90,7 @@ public sealed class CrudControl<T> : UserControl where T : Entity, new()
         _botonGuardar.Click += (_, _) => Guardar();
         _botonEliminar.Click += (_, _) => Eliminar();
         ActualizarPermisos();
+        EstiloGrilla.Aplicar(_grid);
         Refrescar();
     }
 
