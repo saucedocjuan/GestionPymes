@@ -23,6 +23,8 @@ public sealed class ServiciosApp
     public CompraService Compras { get; }
     public CuentaService Cuentas { get; }
     public ReportesService Reportes { get; }
+    public BusquedaGlobalService Busqueda { get; }
+    public ExportacionService Exportacion { get; }
     public UsuarioService Usuarios { get; }
     public AuditoriaService Auditoria { get; }
     public ConfiguracionService Configuracion { get; }
@@ -50,6 +52,8 @@ public sealed class ServiciosApp
         Compras = new CompraService(uow, sesion, reloj, Contabilidad);
         Cuentas = new CuentaService(uow, sesion, reloj);
         Reportes = new ReportesService(uow, sesion, reloj);
+        Busqueda = new BusquedaGlobalService(uow, sesion, reloj);
+        Exportacion = new ExportacionService(uow, sesion, reloj);
         Usuarios = new UsuarioService(uow, sesion, reloj, hasher);
         Auditoria = new AuditoriaService(uow, sesion, reloj);
         Configuracion = new ConfiguracionService(uow, sesion, reloj);

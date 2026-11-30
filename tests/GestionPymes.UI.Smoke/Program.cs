@@ -59,6 +59,8 @@ try
         Probar("ComprasControl", () => new ComprasControl(app));
         Probar("CuentasControl", () => new CuentasControl(app));
         Probar("ReportesControl", () => new ReportesControl(app));
+        Probar("BusquedaGlobalControl", () => new BusquedaGlobalControl(app));
+        Probar("ExportacionControl", () => new ExportacionControl(app));
         Probar("UsuariosControl", () => new UsuariosControl(app));
         Probar("AuditoriaControl", () => new AuditoriaControl(app));
         Probar("ConfiguracionControl", () => new ConfiguracionControl(app));
@@ -143,6 +145,15 @@ try
         }
         Verificar("E2E alta de empresa desde la UI",
             app.Empresas.ListarActivas().Any(e => e.Nombre == "Empresa Smoke"));
+
+        using (var busquedaUi = new BusquedaGlobalControl(app))
+        {
+            busquedaUi.Show();
+            Escribir((Control)Campo(busquedaUi, "_texto"), "E2E");
+            boton(busquedaUi, "Buscar").PerformClick();
+            var grillaBusqueda = (DataGridView)Campo(busquedaUi, "_grilla");
+            Verificar("E2E búsqueda global desde la UI", grillaBusqueda.Rows.Count > 0);
+        }
 
         using var editor = new FacturaEditor(app);
         editor.Show(); // fuerza el binding del DataSource antes de seleccionar

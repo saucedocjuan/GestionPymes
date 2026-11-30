@@ -31,6 +31,8 @@ internal sealed class Escenario : IDisposable
     public CompraService Compras { get; }
     public CuentaService Cuentas { get; }
     public ReportesService Reportes { get; }
+    public BusquedaGlobalService Busqueda { get; }
+    public ExportacionService Exportacion { get; }
     public UsuarioService Usuarios { get; }
     public ConfiguracionService Configuracion { get; }
     public EmpresaService Empresas { get; }
@@ -56,6 +58,8 @@ internal sealed class Escenario : IDisposable
         Compras = new CompraService(UoW, Sesion, Reloj, Contabilidad);
         Cuentas = new CuentaService(UoW, Sesion, Reloj);
         Reportes = new ReportesService(UoW, Sesion, Reloj);
+        Busqueda = new BusquedaGlobalService(UoW, Sesion, Reloj);
+        Exportacion = new ExportacionService(UoW, Sesion, Reloj);
         Usuarios = new UsuarioService(UoW, Sesion, Reloj, Hasher);
         Configuracion = new ConfiguracionService(UoW, Sesion, Reloj);
         Empresas = new EmpresaService(UoW, Sesion, Reloj);
