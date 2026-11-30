@@ -17,6 +17,7 @@ public sealed class CuentasControl : UserControl
     private readonly Label _saldo = new() { Font = new Font("Segoe UI", 13, FontStyle.Bold), ForeColor = Color.FromArgb(35, 90, 160), AutoSize = true, Padding = new Padding(6, 8, 0, 0) };
     private readonly DataGridView _grilla = new() { ReadOnly = true, AutoGenerateColumns = true, AllowUserToAddRows = false, Dock = DockStyle.Fill, BackgroundColor = Color.White, BorderStyle = BorderStyle.None };
     private readonly DataGridView _vencimientos = new() { ReadOnly = true, AutoGenerateColumns = true, AllowUserToAddRows = false, Dock = DockStyle.Fill, BackgroundColor = Color.White, BorderStyle = BorderStyle.None };
+    private readonly DataGridView _antiguedad = new() { ReadOnly = true, AutoGenerateColumns = true, AllowUserToAddRows = false, Dock = DockStyle.Fill, BackgroundColor = Color.White, BorderStyle = BorderStyle.None };
 
     public CuentasControl(ServiciosApp app)
     {
@@ -40,7 +41,13 @@ public sealed class CuentasControl : UserControl
             Dock = DockStyle.Fill, Orientation = Orientation.Horizontal, SplitterDistance = 260, BackColor = Color.White
         };
         split.Panel1.Controls.Add(PanelGrilla(_grilla, "Movimientos"));
-        split.Panel2.Controls.Add(PanelGrilla(_vencimientos, "Vencimientos y morosidad"));
+        var inferior = new SplitContainer
+        {
+            Dock = DockStyle.Fill, Orientation = Orientation.Vertical, SplitterDistance = 520, BackColor = Color.White
+        };
+        inferior.Panel1.Controls.Add(PanelGrilla(_vencimientos, "Vencimientos y morosidad"));
+        inferior.Panel2.Controls.Add(PanelGrilla(_antiguedad, "Antigüedad de deuda"));
+        split.Panel2.Controls.Add(inferior);
         var panel = new Panel { Dock = DockStyle.Fill, Padding = new Padding(10, 6, 10, 10) };
         panel.Controls.Add(split);
         Controls.Add(panel);
@@ -48,6 +55,7 @@ public sealed class CuentasControl : UserControl
         Controls.Add(titulo);
         EstiloGrilla.Aplicar(_grilla);
         EstiloGrilla.Aplicar(_vencimientos);
+        EstiloGrilla.Aplicar(_antiguedad);
         CargarEntidades();
     }
 
@@ -156,6 +164,15 @@ public sealed class CuentasControl : UserControl
         _vencimientos.DataSource = vencimientos
             .Where(v => !(_entidad.SelectedValue is int filtro) || v.EntidadId == filtro)
             .Select(v => new { v.EntidadNombre, v.Comprobante, v.Importe, v.Pendiente, v.Vencimiento, v.DiasAtraso })
+            .ToList();
+
+        _antiguedad.DataSource = null;
+        _antiguedad.DataSource = _app.Cuentas.Antiguedad(Tipo)
+            .Where(a => !(_entidad.SelectedValue is int filtro) || a.EntidadId == filtro)
+            .Select(a => new
+            {
+                a.EntidadNombre, a.Corriente, a.Hasta30, a.Hasta60, a.Hasta90, a.Mas90, a.Total
+            })
             .ToList();
     }
 }

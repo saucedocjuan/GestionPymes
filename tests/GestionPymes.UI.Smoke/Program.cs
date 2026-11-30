@@ -102,7 +102,7 @@ try
         VerificarEstilo("MostradorControl", () => new MostradorControl(app), "_grilla");
         VerificarEstilo("ComprasControl", () => new ComprasControl(app), "_grilla");
         VerificarEstilo("InventarioControl", () => new InventarioControl(app), "_grilla");
-        VerificarEstilo("CuentasControl", () => new CuentasControl(app), "_grilla", "_vencimientos");
+        VerificarEstilo("CuentasControl", () => new CuentasControl(app), "_grilla", "_vencimientos", "_antiguedad");
         VerificarEstilo("UsuariosControl", () => new UsuariosControl(app), "_grilla");
         VerificarEstilo("AuditoriaControl", () => new AuditoriaControl(app), "_grilla");
         VerificarEstilo("ElectronicaControl", () => new ElectronicaControl(app), "_grilla");
@@ -371,6 +371,13 @@ try
             {
                 try { File.Delete(rutaTicket); } catch (IOException) { }
             }
+        }
+
+        using (var cuentasUi = new CuentasControl(app))
+        {
+            cuentasUi.CreateControl();
+            var grillaAntiguedad = (DataGridView)Campo(cuentasUi, "_antiguedad");
+            Verificar("E2E antigüedad de deuda desde CuentasControl", grillaAntiguedad.Rows.Count > 0);
         }
     });
     hilo.SetApartmentState(ApartmentState.STA);

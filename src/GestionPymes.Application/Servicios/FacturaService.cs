@@ -69,6 +69,16 @@ public sealed class FacturaService : ServicioBase
         factura.Total = R2(factura.Subtotal + factura.TotalIva);
         if (factura.Total <= 0) return Result.Fallo("El total de la factura debe ser mayor que cero.");
 
+        // LimiteCredito = 0 significa "sin limite" (comportamiento historico).
+        // Se valida antes del lock para no retener numeracion en una salida fallida.
+        if (cliente.LimiteCredito > 0)
+        {
+            decimal saldo = MovimientosHelper.Saldo(UoW, TipoCuenta.Cliente, cliente.Id);
+            if (saldo + factura.Total > cliente.LimiteCredito)
+                return Result.Fallo($"Límite de crédito superado para {cliente.RazonSocial}: " +
+                    $"saldo {saldo:N2} + factura {factura.Total:N2} > límite {cliente.LimiteCredito:N2}.");
+        }
+
         UoW.BloquearNumeracion("factura-" + Reloj.Hoy.Year);
 
         // Bloqueo de filas y validación de stock: cualquier salida fallida libera

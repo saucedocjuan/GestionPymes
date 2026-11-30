@@ -16,10 +16,11 @@ tocó GestionLogistica ni su rama de auditoría.
 | Condiciones de pago Contado/30/60/90 días y vencimiento | Implementado | `153e4c7` |
 | QR de AFIP impreso en comprobante y PDF vectorial | Implementado | `153e4c7` |
 | Presupuesto → pedido → factura → remito con trazabilidad | Implementado | `fce4cc6` |
-| Mostrador con lector de códigos y ticket 80 mm | Implementado | (este corte) |
+| Mostrador con lector de códigos y ticket 80 mm | Implementado | `87c23c5` |
+| Límite de crédito y antigüedad de deuda por buckets | Implementado | (este corte) |
 
 La matriz de brechas pasó de **24 OK / 38 PARCIAL / 32 NO** a
-**31 OK / 34 PARCIAL / 29 NO**.
+**33 OK / 32 PARCIAL / 29 NO**.
 
 ## Decisiones respetadas
 
@@ -43,6 +44,11 @@ La matriz de brechas pasó de **24 OK / 38 PARCIAL / 32 NO** a
   de alta una sola vez por empresa. El vendedor no necesita permiso de *Clientes*.
 - El ticket se genera con reglas puras en Application (`ReglasTicket`) y se imprime
   en papel de 80 mm; el PDF usa una página estrecha y no incrusta imágenes.
+- El límite de crédito no agregó columnas: se usa `Cliente.LimiteCredito`. Cero
+  significa "sin límite" para no cambiar el comportamiento de datos existentes;
+  la validación se hace antes del lock de numeración y se libera al cobrar.
+- La antigüedad reutiliza los vencimientos existentes; los buckets respetan la
+  fecha de corte y el permiso `Cuentas/Leer`.
 - Ninguna contraseña, clave API ni cadena de conexión se escribió en el repo ni en
   la evidencia.
 
@@ -55,13 +61,13 @@ dotnet run --project tests/GestionPymes.UI.Smoke -c Release --no-build
 dotnet run --project tests/GestionPymes.DB.Check -c Release --no-build   # GESTIONPYMES_DB del entorno aislado
 ```
 
-Resultados: build 0 errores/0 advertencias; 80/80 tests; smoke `RESULTADO: OK`;
+Resultados: build 0 errores/0 advertencias; 83/83 tests; smoke `RESULTADO: OK`;
 `GestionPymes.DB.Check` `RESULTADO BD: OK`. El detalle está en
 `docs/evidencia/ola1-facturacion-documentos.txt`.
 
 ## Queda pendiente de la Ola 1
 
 Recepción de compras con retenciones, toma de inventario y costeo,
-recibos/límite de crédito/antigüedad, apertura y cierre de
+recibos con impresión, apertura y cierre de
 caja con conciliación, plan de cuentas y cierre de períodos, y stock valorizado.
 Las Olas 2 y 3 siguen según `docs/GAP_SPEC_MODULOS.md`.

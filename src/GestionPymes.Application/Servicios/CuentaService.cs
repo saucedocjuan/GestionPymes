@@ -132,6 +132,33 @@ public sealed class CuentaService : ServicioBase
             .ToList();
     }
 
+    /// <summary>Antigüedad de la deuda en buckets, con la misma fecha de corte que Vencimientos.</summary>
+    public IReadOnlyList<Antiguedad> Antiguedad(TipoCuenta tipo, DateTime? hasta = null)
+    {
+        var autorizacion = Autorizar(Modulo.Cuentas, Accion.Leer);
+        if (!autorizacion) return Array.Empty<Antiguedad>();
+
+        return Vencimientos(tipo, hasta)
+            .GroupBy(v => new { v.Tipo, v.EntidadId, v.EntidadNombre })
+            .Select(g =>
+            {
+                decimal corriente = 0m, a30 = 0m, a60 = 0m, a90 = 0m, mas90 = 0m;
+                foreach (var v in g)
+                {
+                    if (v.DiasAtraso <= 0) corriente += v.Pendiente;
+                    else if (v.DiasAtraso <= 30) a30 += v.Pendiente;
+                    else if (v.DiasAtraso <= 60) a60 += v.Pendiente;
+                    else if (v.DiasAtraso <= 90) a90 += v.Pendiente;
+                    else mas90 += v.Pendiente;
+                }
+                return new Antiguedad(g.Key.Tipo, g.Key.EntidadId, g.Key.EntidadNombre,
+                    R2(corriente), R2(a30), R2(a60), R2(a90), R2(mas90),
+                    R2(corriente + a30 + a60 + a90 + mas90));
+            })
+            .OrderByDescending(a => a.Mas90 + a.Hasta90).ThenBy(a => a.EntidadNombre, StringComparer.Ordinal)
+            .ToList();
+    }
+
     private Result RegistrarImputado(TipoCuenta tipo, int entidadId, decimal monto, MedioPago medio,
         string concepto, IReadOnlyList<(int comprobanteId, decimal monto)> aplicaciones)
     {
@@ -356,6 +383,21 @@ public sealed record Vencimiento : VencimientoDatos
         Vencimiento = vencimiento;
         DiasAtraso = diasAtraso;
     }
+}
+
+/// <summary>Deuda de una entidad repartida en tramos de antigüedad.</summary>
+public sealed record Antiguedad(
+    TipoCuenta Tipo,
+    int EntidadId,
+    string EntidadNombre,
+    decimal Corriente,
+    decimal Hasta30,
+    decimal Hasta60,
+    decimal Hasta90,
+    decimal Mas90,
+    decimal Total)
+{
+    public Antiguedad() : this(default, 0, string.Empty, 0m, 0m, 0m, 0m, 0m, 0m) { }
 }
 
 /// <summary>Resumen de comprobantes vencidos por cliente o proveedor.</summary>
