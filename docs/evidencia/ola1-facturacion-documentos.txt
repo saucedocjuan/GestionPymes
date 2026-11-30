@@ -1,4 +1,4 @@
-EVIDENCIA OLA 1 - FACTURACION A/B/C Y CICLO DE VENTAS
+EVIDENCIA OLA 1 - FACTURACION, CICLO DE VENTAS Y MOSTRADOR
 Fecha: 2026-11-30
 Repo: https://github.com/saucedocjuan/GestionPymes
 Base: PostgreSQL aislada 127.0.0.1:55432 (cadena de conexion NO incluida)
@@ -15,8 +15,8 @@ BUILD
   0 Errores
 
 TESTS UNITARIOS
-  Correctas! - Con error: 0, Superado: 75, Omitido: 0, Total: 75
-  Incluye FacturacionOla1Tests y DocumentosComercialesTests (5 nuevos tests).
+  Correctas! - Con error: 0, Superado: 80, Omitido: 0, Total: 80
+  Incluye FacturacionOla1Tests, DocumentosComercialesTests y MostradorTests.
 
 SMOKE UI ( extracto )
   PASS  E2E factura electronica con letra y QR imprimible
@@ -25,6 +25,10 @@ SMOKE UI ( extracto )
   PASS  E2E pedido generado desde DocumentosControl
   PASS  E2E pedido facturado desde DocumentosControl
   PASS  E2E remito generado sin descontar stock dos veces
+  PASS  E2E lector de codigos del mostrador
+  PASS  E2E venta de mostrador cobrada como factura C
+  PASS  E2E mostrador descuenta el stock una sola vez
+  PASS  E2E ticket 80 mm con lineas del comprobante
   RESULTADO: OK
 
 CHECK DE BASE DE DATOS ( extracto )
@@ -45,5 +49,6 @@ CHECK DE BASE DE DATOS ( extracto )
 NOTAS
   - Migracion 011: columnas letra y condicion_pago en facturas; letra en comprobantes_fe.
   - Migracion 012: tabla documentos_comerciales con empresa_id, items_json e indices.
+  - El mostrador no agrego migraciones: reutiliza FacturaService y reglas puras de ticket.
   - Ninguna migracion borra filas ni modifica numeros existentes.
   - No se imprimieron passwords, claves ni cadenas de conexion.

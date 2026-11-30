@@ -12,12 +12,12 @@ de `src/`, migraciones SQL, tests y documentación. Estado verificado por archiv
 
 ## Resumen ejecutivo
 
-94 requisitos relevados: **30 OK (32%)**, **35 PARCIAL (37%)**, **29 NO (31%)**.
+94 requisitos relevados: **31 OK (33%)**, **34 PARCIAL (36%)**, **29 NO (31%)**.
 Es un conteo de ítems de la especificación, no de tests ni de líneas de código.
-Estado actualizado al primer cierre de la Ola 1: letras A/B/C, QR impreso,
-condiciones de pago y el ciclo presupuesto → pedido → factura → remito quedaron
-implementados y verificados; el detalle está en `docs/OLA1_PROGRESO.md` y el de la
-base transversal en `docs/OLA0_PROGRESO.md`.
+Estado actualizado al tercer cierre de la Ola 1: letras A/B/C, QR impreso,
+condiciones de pago, el ciclo presupuesto → pedido → factura → remito y la venta
+de mostrador con lector y ticket quedaron implementados y verificados; el detalle
+está en `docs/OLA1_PROGRESO.md` y el de la base transversal en `docs/OLA0_PROGRESO.md`.
 
 La base transversal —la que el usuario marcó como "todo lo demás depende de esto"— pasó
 de 4 a 12 de 14 ítems completos. Siguen abiertos el borrado físico de algunos
@@ -87,7 +87,7 @@ Las brechas restantes son funcionales (Olas 1 a 3), no de infraestructura.
 | Remitos | **OK** | `Domain/Entities/DocumentoComercial.cs`; `Application/Servicios/DocumentosService.cs`; `Infrastructure/Migraciones/012_documentos_comerciales.sql`; `UI/DocumentosControl.cs` | Se generan desde una factura, copian sus ítems y no vuelven a descontar stock; idempotentes por `FacturaId`. |
 | Presupuestos | **OK** | `Domain/Entities/DocumentoComercial.cs`; `UI/DocumentoEditor.cs`; `UI/FormPrincipal.cs` | Alta con ítems, condición de pago y vencimiento; aceptar genera un pedido con `OrigenId` sin mover stock. |
 | Pedidos de venta convertibles en factura | **OK** | `Application/Servicios/DocumentosService.cs`; `tests/GestionPymes.Tests/DocumentosComercialesTests.cs` | `Facturar` delega en `FacturaService`: stock, cuenta, letra y asiento se registran una sola vez; bloquea la doble facturación. |
-| Venta de mostrador con lector y ticket | **NO** | `FacturaEditor.cs:48-55`; `ImpresorFactura.cs:25` | Selección manual por ComboBox e impresión A4 paginada. |
+| Venta de mostrador con lector y ticket | **OK** | `Application/Servicios/MostradorService.cs`; `Application/Servicios/ReglasTicket.cs`; `UI/MostradorControl.cs`; `UI/Impresion/ImpresorTicket.cs` | Lector por código + Enter o selección manual; venta de contado a Consumidor Final con factura C, stock del maestro y ticket PDF de 80 mm. Sin permiso de Clientes para el vendedor. |
 | Condiciones de pago y vencimientos | **OK** | `Domain/ReglasFacturacion.cs`; `Factura.cs:20`; `FacturaEditor.cs`; `FacturaService.cs:41-55`; `Infrastructure/Migraciones/011_facturacion_ola1.sql` | Catálogo Contado/30/60/90 días con `Vencimiento` calculado; una fecha explícita siempre gana. Sin cuotas parciales. |
 | Percepciones e impuestos configurables (IVA, IIBB) | **PARCIAL** | `Producto.cs:15`; `EmpresaConfig.cs:13`; `Factura.cs:13,34` | IVA configurable por empresa/producto/ítem; sin percepciones ni IIBB. |
 | Listas de precios y descuentos por cliente/rubro | **PARCIAL** | `Producto.cs:11-12`; `Factura.cs:32`; `Cliente.cs:5-13` | Precio único; descuento manual por ítem; cliente sin rubro ni listas. |

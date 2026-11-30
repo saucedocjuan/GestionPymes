@@ -56,6 +56,8 @@ try
         Probar("CrudControl<Producto>", () => CrudControl<Producto>.ParaProductos(app));
         Probar("InventarioControl", () => new InventarioControl(app));
         Probar("FacturasControl", () => new FacturasControl(app));
+        Probar("DocumentosControl", () => new DocumentosControl(app));
+        Probar("MostradorControl", () => new MostradorControl(app));
         Probar("ComprasControl", () => new ComprasControl(app));
         Probar("CuentasControl", () => new CuentasControl(app));
         Probar("ReportesControl", () => new ReportesControl(app));
@@ -97,6 +99,7 @@ try
         VerificarEstilo("CrudControl<Cliente>", () => CrudControl<Cliente>.ParaClientes(app), "_grid");
         VerificarEstilo("CrudControl<Producto>", () => CrudControl<Producto>.ParaProductos(app), "_grid");
         VerificarEstilo("FacturasControl", () => new FacturasControl(app), "_grilla");
+        VerificarEstilo("MostradorControl", () => new MostradorControl(app), "_grilla");
         VerificarEstilo("ComprasControl", () => new ComprasControl(app), "_grilla");
         VerificarEstilo("InventarioControl", () => new InventarioControl(app), "_grilla");
         VerificarEstilo("CuentasControl", () => new CuentasControl(app), "_grilla", "_vencimientos");
@@ -326,6 +329,48 @@ try
             Verificar("E2E remito generado sin descontar stock dos veces",
                 remitosUi.Count == 1 && remitosUi[0].FacturaId == pedidoFacturado?.FacturaId
                 && app.Productos.Obtener(producto.Id)!.Stock == 7m);
+        }
+
+        using (var cerradorMostrador = new CerradorMensajes("Mostrador"))
+        {
+            using var contenedorMostrador = new Form { Size = new Size(1000, 700) };
+            contenedorMostrador.Show();
+            using var mostradorUi = new MostradorControl(app);
+            contenedorMostrador.Controls.Add(mostradorUi);
+            mostradorUi.CreateControl();
+            contenedorMostrador.PerformLayout();
+            Application.DoEvents();
+
+            Escribir((Control)Campo(mostradorUi, "_lector"), "SKU-E2E-001");
+            boton(mostradorUi, "Leer código").PerformClick();
+            var grillaMostrador = (DataGridView)Campo(mostradorUi, "_grilla");
+            Verificar("E2E lector de códigos del mostrador", grillaMostrador.Rows.Count == 1);
+
+            boton(mostradorUi, "Cobrar ticket").PerformClick();
+            var ticketFactura = mostradorUi.UltimaFactura;
+            Verificar("E2E venta de mostrador cobrada como factura C",
+                ticketFactura != null && ticketFactura.Estado == EstadoComprobante.Pagada
+                && ticketFactura.Letra == LetraComprobante.C
+                && ticketFactura.CondicionPago == "Contado");
+            Verificar("E2E mostrador descuenta el stock una sola vez",
+                app.Productos.Obtener(producto.Id)!.Stock == 6m);
+
+            string rutaTicket = Path.Combine(Path.GetTempPath(), "gp-smoke-ticket-" + Guid.NewGuid().ToString("N") + ".pdf");
+            try
+            {
+                ImpresorTicket.GuardarPdf(ticketFactura!, rutaTicket);
+                string contenidoTicket = Encoding.ASCII.GetString(File.ReadAllBytes(rutaTicket));
+                var lineasTicket = ReglasTicket.LineasPara(ticketFactura!, "Empresa Smoke");
+                Verificar("E2E ticket 80 mm con líneas del comprobante",
+                    contenidoTicket.StartsWith("%PDF-", StringComparison.Ordinal)
+                    && contenidoTicket.Contains("/MediaBox [0 0 250 560]", StringComparison.Ordinal)
+                    && lineasTicket.Any(l => l.Contains("TOTAL", StringComparison.Ordinal))
+                    && lineasTicket.All(l => l.Length <= ReglasTicket.Ancho));
+            }
+            finally
+            {
+                try { File.Delete(rutaTicket); } catch (IOException) { }
+            }
         }
     });
     hilo.SetApartmentState(ApartmentState.STA);

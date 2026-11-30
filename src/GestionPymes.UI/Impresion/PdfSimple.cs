@@ -11,11 +11,20 @@ public static class PdfSimple
     private const int Alto = 842;
 
     public static void Guardar(string archivo, string titulo, IEnumerable<string> lineas,
-        bool[][]? qr = null)
+        bool[][]? qr = null) =>
+        Escribir(archivo, titulo, lineas, qr, Ancho, Alto, LineasPorPagina, 95, 9, 11, 40, 800);
+
+    /// <summary>Ticket de 80 mm: página estrecha y líneas cortas, sin QR.</summary>
+    public static void GuardarTicket(string archivo, string titulo, IEnumerable<string> lineas) =>
+        Escribir(archivo, titulo, lineas, null, 250, 560, 30, 32, 8, 10, 10, 540);
+
+    private static void Escribir(string archivo, string titulo, IEnumerable<string> lineas,
+        bool[][]? qr, int ancho, int alto, int lineasPorPagina, int maximoCaracteres,
+        int tamanoFuente, int interlineado, int margenIzquierdo, int primeraLinea)
     {
-        var todas = lineas.Select(linea => Cortar(linea, 95)).ToList();
+        var todas = lineas.Select(linea => Cortar(linea, maximoCaracteres)).ToList();
         if (todas.Count == 0) todas.Add(string.Empty);
-        int paginas = (todas.Count + LineasPorPagina - 1) / LineasPorPagina;
+        int paginas = (todas.Count + lineasPorPagina - 1) / lineasPorPagina;
 
         using var flujo = new FileStream(archivo, FileMode.Create, FileAccess.Write);
         using var salida = new BinaryWriter(flujo, Encoding.Latin1);
@@ -30,15 +39,16 @@ public static class PdfSimple
         {
             int idPagina = 4 + i;
             int idContenido = 4 + paginas + i;
-            objetos.Add(Bytes("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " + Ancho + " " + Alto +
+            objetos.Add(Bytes("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " + ancho + " " + alto +
                 "] /Resources << /Font << /F1 3 0 R >> >> /Contents " + idContenido + " 0 R >>"));
         }
 
         for (int i = 0; i < paginas; i++)
         {
-            var porPagina = todas.Skip(i * LineasPorPagina).Take(LineasPorPagina).ToList();
-            porPagina.Add("Página " + (i + 1) + " / " + paginas + " — " + titulo);
-            var contenido = new StringBuilder("BT /F1 9 Tf 11 TL 40 800 Td\n");
+            var porPagina = todas.Skip(i * lineasPorPagina).Take(lineasPorPagina).ToList();
+            porPagina.Add(Cortar("Página " + (i + 1) + " / " + paginas + " — " + titulo, maximoCaracteres));
+            var contenido = new StringBuilder("BT /F1 " + tamanoFuente + " Tf " + interlineado +
+                " TL " + margenIzquierdo + " " + primeraLinea + " Td\n");
             foreach (string linea in porPagina)
                 contenido.Append('(').Append(Escapar(linea)).Append(") Tj T*\n");
             contenido.Append("ET\n");

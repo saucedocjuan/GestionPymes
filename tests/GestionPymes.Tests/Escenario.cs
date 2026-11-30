@@ -29,6 +29,7 @@ internal sealed class Escenario : IDisposable
     public InventarioService Inventario { get; }
     public FacturaService Facturas { get; }
     public DocumentosService Documentos { get; }
+    public MostradorService Mostrador { get; }
     public CompraService Compras { get; }
     public CuentaService Cuentas { get; }
     public ReportesService Reportes { get; }
@@ -58,6 +59,7 @@ internal sealed class Escenario : IDisposable
         Contabilidad = new ContabilidadService(UoW, Sesion, Reloj);
         Facturas = new FacturaService(UoW, Sesion, Reloj, Contabilidad);
         Documentos = new DocumentosService(UoW, Sesion, Reloj, Facturas);
+        Mostrador = new MostradorService(UoW, Sesion, Reloj, Facturas);
         Compras = new CompraService(UoW, Sesion, Reloj, Contabilidad);
         Cuentas = new CuentaService(UoW, Sesion, Reloj);
         Reportes = new ReportesService(UoW, Sesion, Reloj);

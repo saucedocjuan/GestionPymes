@@ -15,10 +15,11 @@ tocó GestionLogistica ni su rama de auditoría.
 | Letras A/B/C derivadas de la condición fiscal del cliente | Implementado | `153e4c7` |
 | Condiciones de pago Contado/30/60/90 días y vencimiento | Implementado | `153e4c7` |
 | QR de AFIP impreso en comprobante y PDF vectorial | Implementado | `153e4c7` |
-| Presupuesto → pedido → factura → remito con trazabilidad | Implementado | (este corte) |
+| Presupuesto → pedido → factura → remito con trazabilidad | Implementado | `fce4cc6` |
+| Mostrador con lector de códigos y ticket 80 mm | Implementado | (este corte) |
 
 La matriz de brechas pasó de **24 OK / 38 PARCIAL / 32 NO** a
-**30 OK / 35 PARCIAL / 29 NO**.
+**31 OK / 34 PARCIAL / 29 NO**.
 
 ## Decisiones respetadas
 
@@ -37,6 +38,11 @@ La matriz de brechas pasó de **24 OK / 38 PARCIAL / 32 NO** a
   no se ocultó ningún menú y todos siguen activos por defecto.
 - Los ítems se persisten como JSON: nunca se consultan de forma aislada y evitan
   un segundo repositorio con sincronización de filas.
+- El mostrador no agregó tablas: reutiliza `FacturaService`, toma precios del
+  maestro y factura de contado a un cliente `Consumidor Final` implícito que se da
+  de alta una sola vez por empresa. El vendedor no necesita permiso de *Clientes*.
+- El ticket se genera con reglas puras en Application (`ReglasTicket`) y se imprime
+  en papel de 80 mm; el PDF usa una página estrecha y no incrusta imágenes.
 - Ninguna contraseña, clave API ni cadena de conexión se escribió en el repo ni en
   la evidencia.
 
@@ -49,13 +55,13 @@ dotnet run --project tests/GestionPymes.UI.Smoke -c Release --no-build
 dotnet run --project tests/GestionPymes.DB.Check -c Release --no-build   # GESTIONPYMES_DB del entorno aislado
 ```
 
-Resultados: build 0 errores/0 advertencias; 75/75 tests; smoke `RESULTADO: OK`;
+Resultados: build 0 errores/0 advertencias; 80/80 tests; smoke `RESULTADO: OK`;
 `GestionPymes.DB.Check` `RESULTADO BD: OK`. El detalle está en
 `docs/evidencia/ola1-facturacion-documentos.txt`.
 
 ## Queda pendiente de la Ola 1
 
-Mostrador con lector y ticket, recepción de compras con retenciones, toma de
-inventario y costeo, recibos/límite de crédito/antigüedad, apertura y cierre de
+Recepción de compras con retenciones, toma de inventario y costeo,
+recibos/límite de crédito/antigüedad, apertura y cierre de
 caja con conciliación, plan de cuentas y cierre de períodos, y stock valorizado.
 Las Olas 2 y 3 siguen según `docs/GAP_SPEC_MODULOS.md`.
