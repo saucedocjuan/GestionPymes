@@ -43,8 +43,9 @@ public sealed class ServiciosApp
         Proveedores = new ProveedorService(uow, sesion, reloj);
         Productos = new ProductoService(uow, sesion, reloj);
         Inventario = new InventarioService(uow, sesion, reloj);
-        Facturas = new FacturaService(uow, sesion, reloj);
-        Compras = new CompraService(uow, sesion, reloj);
+        Contabilidad = new ContabilidadService(uow, sesion, reloj);
+        Facturas = new FacturaService(uow, sesion, reloj, Contabilidad);
+        Compras = new CompraService(uow, sesion, reloj, Contabilidad);
         Cuentas = new CuentaService(uow, sesion, reloj);
         Reportes = new ReportesService(uow, sesion, reloj);
         Usuarios = new UsuarioService(uow, sesion, reloj, hasher);
@@ -56,7 +57,6 @@ public sealed class ServiciosApp
         IFacturadorElectronico facturador = new FacturadorSegunConfiguracion(simulado, real);
         Electronica = new FacturacionElectronicaService(uow, sesion, reloj, facturador);
 
-        Contabilidad = new ContabilidadService(uow, sesion, reloj);
         Tesoreria = new TesoreriaService(uow, sesion, reloj);
         Sincronizacion = new SincronizacionService(uow, sesion, reloj);
 

@@ -8,8 +8,10 @@ namespace GestionPymes.Application.Servicios;
 public sealed class FacturaService : ServicioBase
 {
     private static readonly object CandadoNumeracion = new();
+    private readonly ContabilidadService? _contabilidad;
 
-    public FacturaService(IUnitOfWork uow, ICurrentUser usuario, IClock reloj) : base(uow, usuario, reloj) { }
+    public FacturaService(IUnitOfWork uow, ICurrentUser usuario, IClock reloj,
+        ContabilidadService? contabilidad = null) : base(uow, usuario, reloj) => _contabilidad = contabilidad;
 
     public IReadOnlyList<Factura> Listar(DateTime? desde = null, DateTime? hasta = null, string? filtro = null)
     {
@@ -159,6 +161,8 @@ public sealed class FacturaService : ServicioBase
         factura.Estado = EstadoComprobante.Anulada;
         MovimientosHelper.RevertirComprobante(UoW, TipoCuenta.Cliente, factura.ClienteId, factura.Numero, UsuarioId);
         UoW.Facturas.Actualizar(factura);
+        var reversion = _contabilidad?.RevertirFactura(factura.Id, factura.Numero);
+        if (reversion != null && !reversion) return reversion;
         Auditar(Modulo.Facturacion, Accion.Anular, "Factura", factura.Id, "Anulación " + factura.Numero);
         UoW.GuardarCambios();
         return Result.Ok();

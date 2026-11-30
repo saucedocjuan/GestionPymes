@@ -89,6 +89,51 @@ public class ReglasNegocioTests
     }
 
     [Fact]
+    public void Anular_un_comprobante_contabilizado_crea_contraasiento_balanceado()
+    {
+        using var esc = new Escenario();
+        var cliente = esc.CrearCliente();
+        var producto = esc.CrearProducto();
+        var factura = esc.CrearFactura(cliente, producto);
+        Assert.True(esc.Contabilidad.GenerarAsientos(esc.Reloj.Hoy, esc.Reloj.Hoy));
+
+        var original = esc.Contabilidad.Listar()
+            .Single(a => a.Origen == "Factura" && a.OrigenId == factura.Id);
+        Assert.True(esc.Facturas.Anular(factura.Id));
+
+        var contra = esc.Contabilidad.Listar()
+            .Single(a => a.Origen == "Anulación Factura" && a.OrigenId == factura.Id);
+        Assert.True(contra.Balanceado);
+        Assert.Equal(original.Items.Sum(i => i.Debito), contra.Items.Sum(i => i.Credito));
+        Assert.Equal(original.Items.Sum(i => i.Credito), contra.Items.Sum(i => i.Debito));
+
+        Assert.True(esc.Contabilidad.RevertirFactura(factura.Id, factura.Numero));
+        Assert.Single(esc.Contabilidad.Listar().Where(a => a.Origen == "Anulación Factura"
+            && a.OrigenId == factura.Id));
+    }
+
+    [Fact]
+    public void Anular_compra_contabilizada_tambien_revierte_el_asiento()
+    {
+        using var esc = new Escenario();
+        var proveedor = new Proveedor { RazonSocial = "Proveedor QA", Documento = "20-22222222-2" };
+        Assert.True(esc.Proveedores.Guardar(proveedor));
+        var producto = esc.CrearProducto();
+        var compra = new Compra { ProveedorId = proveedor.Id, Fecha = esc.Reloj.Hoy };
+        compra.Items.Add(new CompraItem
+        {
+            ProductoId = producto.Id, Cantidad = 2m, PrecioUnitario = 50m
+        });
+        Assert.True(esc.Compras.Crear(compra, proveedor.RazonSocial));
+        Assert.True(esc.Contabilidad.GenerarAsientos(esc.Reloj.Hoy, esc.Reloj.Hoy));
+        Assert.True(esc.Compras.Anular(compra.Id));
+
+        var contra = esc.Contabilidad.Listar()
+            .Single(a => a.Origen == "Anulación Compra" && a.OrigenId == compra.Id);
+        Assert.True(contra.Balanceado);
+    }
+
+    [Fact]
     public void Editar_producto_nunca_sobrescribe_el_stock()
     {
         using var esc = new Escenario();

@@ -8,8 +8,10 @@ namespace GestionPymes.Application.Servicios;
 public sealed class CompraService : ServicioBase
 {
     private static readonly object CandadoNumeracion = new();
+    private readonly ContabilidadService? _contabilidad;
 
-    public CompraService(IUnitOfWork uow, ICurrentUser usuario, IClock reloj) : base(uow, usuario, reloj) { }
+    public CompraService(IUnitOfWork uow, ICurrentUser usuario, IClock reloj,
+        ContabilidadService? contabilidad = null) : base(uow, usuario, reloj) => _contabilidad = contabilidad;
 
     public IReadOnlyList<Compra> Listar(DateTime? desde = null, DateTime? hasta = null, string? filtro = null)
     {
@@ -130,6 +132,8 @@ public sealed class CompraService : ServicioBase
         compra.Estado = EstadoComprobante.Anulada;
         MovimientosHelper.RevertirComprobante(UoW, TipoCuenta.Proveedor, compra.ProveedorId, compra.Numero, UsuarioId);
         UoW.Compras.Actualizar(compra);
+        var reversion = _contabilidad?.RevertirCompra(compra.Id, compra.Numero);
+        if (reversion != null && !reversion) return reversion;
         Auditar(Modulo.Compras, Accion.Anular, "Compra", compra.Id, "Anulación " + compra.Numero);
         UoW.GuardarCambios();
         return Result.Ok();

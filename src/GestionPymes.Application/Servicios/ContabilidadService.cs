@@ -12,6 +12,8 @@ public sealed class ContabilidadService : ServicioBase
     private const string OrigenFactura = "Factura";
     private const string OrigenCompra = "Compra";
     private const string OrigenCaja = "Caja";
+    private const string OrigenAnulacionFactura = "Anulación Factura";
+    private const string OrigenAnulacionCompra = "Anulación Compra";
 
     private static readonly object CandadoNumeracion = new();
 
@@ -114,6 +116,53 @@ public sealed class ContabilidadService : ServicioBase
                 }
 
                 UoW.GuardarCambios();
+                return Result.Ok();
+            }
+            catch (InvalidOperationException ex)
+            {
+                UoW.DescartarCambios();
+                return Result.Fallo(ex.Message);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Contraasiento de una anulación. Invierte las cuentas del asiento original
+    /// si éste existe; no crea nada si el comprobante nunca fue contabilizado.
+    /// Se llama desde Anular dentro de la misma transacción, por eso no hace
+    /// GuardarCambios: lo hace la operación que lo invoca.
+    /// </summary>
+    public Result RevertirFactura(int facturaId, string numero) =>
+        Revertir(OrigenFactura, OrigenAnulacionFactura, facturaId, "factura", numero);
+
+    public Result RevertirCompra(int compraId, string numero) =>
+        Revertir(OrigenCompra, OrigenAnulacionCompra, compraId, "compra", numero);
+
+    private Result Revertir(string origen, string origenReversion, int origenId, string tipo, string numero)
+    {
+        var asientos = UoW.Asientos.Listar();
+        if (asientos.Any(a => a.Origen == origenReversion && a.OrigenId == origenId)) return Result.Ok();
+
+        var original = asientos.FirstOrDefault(a => a.Origen == origen && a.OrigenId == origenId);
+        if (original == null || original.Items.Count == 0) return Result.Ok();
+
+        var invertidos = original.Items
+            .Select(i => (i.Cuenta, Debito: i.Credito, Credito: i.Debito))
+            .ToArray();
+
+        lock (CandadoNumeracion)
+        {
+            UoW.BloquearNumeracion("asientos");
+            try
+            {
+                // Segunda comprobación dentro del lock: dos anulaciones concurrentes
+                // no deben generar dos contraasientos del mismo comprobante.
+                if (UoW.Asientos.Listar().Any(a => a.Origen == origenReversion && a.OrigenId == origenId))
+                    return Result.Ok();
+
+                var asiento = CrearAsiento(Reloj.Ahora, origenReversion, origenId,
+                    $"Contraasiento por anulación de {tipo} N° {numero}", invertidos);
+                Agregar(asiento);
                 return Result.Ok();
             }
             catch (InvalidOperationException ex)
