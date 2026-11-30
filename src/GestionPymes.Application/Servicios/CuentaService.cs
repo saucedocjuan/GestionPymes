@@ -56,6 +56,36 @@ public sealed class CuentaService : ServicioBase
         return Result.Ok();
     }
 
+    /// <summary>
+    /// Arma el recibo de un movimiento ya registrado. No crea asientos: sólo lee con
+    /// permiso de Cuentas/Leer y deja las líneas listas para imprimir.
+    /// </summary>
+    public Result<ReciboDatos> Recibo(int movimientoId)
+    {
+        var autorizacion = Autorizar(Modulo.Cuentas, Accion.Leer);
+        if (!autorizacion) return Result<ReciboDatos>.Fallo(autorizacion.Error);
+
+        var movimiento = UoW.MovimientosCuenta.Obtener(movimientoId);
+        if (movimiento == null) return Result<ReciboDatos>.Fallo("No se encontró el movimiento.");
+        bool esCobro = movimiento.Tipo == TipoCuenta.Cliente && movimiento.Credito > 0m;
+        bool esPago = movimiento.Tipo == TipoCuenta.Proveedor && movimiento.Debito > 0m;
+        if (!esCobro && !esPago)
+            return Result<ReciboDatos>.Fallo("El movimiento no es un cobro ni un pago.");
+        decimal importe = esPago ? movimiento.Debito : movimiento.Credito;
+
+        string entidad = esCobro
+            ? UoW.Clientes.Obtener(movimiento.EntidadId)?.RazonSocial ?? "Cliente"
+            : UoW.Proveedores.Obtener(movimiento.EntidadId)?.RazonSocial ?? "Proveedor";
+        string tipo = esCobro ? "Recibo de cobro" : "Recibo de pago";
+        string empresa = UoW.Empresa.Listar().FirstOrDefault()?.Nombre ?? "GestionPymes";
+        var lineas = ReglasRecibo.LineasPara(empresa, tipo, movimiento.Comprobante, movimiento.Fecha,
+            entidad, movimiento.Concepto, importe,
+            string.IsNullOrWhiteSpace(movimiento.FormaPago) ? "-" : movimiento.FormaPago,
+            movimiento.Saldo);
+        return Result<ReciboDatos>.Ok(new ReciboDatos(movimiento.Id, movimiento.Comprobante,
+            movimiento.Fecha, entidad, tipo, importe, movimiento.FormaPago, movimiento.Saldo, lineas));
+    }
+
     public Result RegistrarCobro(int clienteId, decimal monto, MedioPago medio, string concepto,
         IReadOnlyList<(int facturaId, decimal monto)> aplicaciones) =>
         RegistrarImputado(TipoCuenta.Cliente, clienteId, monto, medio, concepto, aplicaciones);
@@ -384,6 +414,12 @@ public sealed record Vencimiento : VencimientoDatos
         DiasAtraso = diasAtraso;
     }
 }
+
+/// <summary>Datos listos para imprimir el recibo de un movimiento de cuenta.</summary>
+public sealed record ReciboDatos(
+    int MovimientoId, string Comprobante, DateTime Fecha, string EntidadNombre,
+    string Tipo, decimal Importe, string FormaPago, decimal Saldo,
+    IReadOnlyList<string> Lineas);
 
 /// <summary>Deuda de una entidad repartida en tramos de antigüedad.</summary>
 public sealed record Antiguedad(

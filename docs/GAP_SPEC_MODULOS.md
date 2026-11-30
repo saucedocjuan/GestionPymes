@@ -12,14 +12,14 @@ de `src/`, migraciones SQL, tests y documentación. Estado verificado por archiv
 
 ## Resumen ejecutivo
 
-94 requisitos relevados: **35 OK (37%)**, **30 PARCIAL (32%)**, **28 NO (30%)**.
+94 requisitos relevados: **36 OK (38%)**, **29 PARCIAL (31%)**, **28 NO (30%)**.
 Es un conteo de ítems de la especificación, no de tests ni de líneas de código.
-Estado actualizado al sexto cierre de la Ola 1: letras A/B/C, QR impreso,
+Estado actualizado al séptimo cierre de la Ola 1: letras A/B/C, QR impreso,
 condiciones de pago, el ciclo presupuesto → pedido → factura → remito, la venta
 de mostrador con lector y ticket, el límite de crédito, la antigüedad de deuda,
-la toma de inventario con conteo físico y las retenciones en pagos de compras
-quedaron implementados y verificados; el detalle está en `docs/OLA1_PROGRESO.md`
-y el de la base transversal en `docs/OLA0_PROGRESO.md`.
+la toma de inventario con conteo físico, las retenciones en pagos de compras y
+los recibos imprimibles quedaron implementados y verificados; el detalle está en
+`docs/OLA1_PROGRESO.md` y el de la base transversal en `docs/OLA0_PROGRESO.md`.
 
 La base transversal —la que el usuario marcó como "todo lo demás depende de esto"— pasó
 de 4 a 12 de 14 ítems completos. Siguen abiertos el borrado físico de algunos
@@ -136,7 +136,7 @@ Las brechas restantes son funcionales (Olas 1 a 3), no de infraestructura.
 |---|---|---|---|
 | Cuenta corriente de clientes con imputación a comprobantes | **OK** | `Movimientos.cs:20-37`; `AplicacionCuenta` en `Contabilidad.cs:25-32`; `CuentaService.cs:135-244`; `CuentasControl.cs:108-140` | `RegistrarCobro` crea la aplicación, valida pendiente y marca la factura pagada. |
 | Vencimientos, saldos y antigüedad de deuda | **OK** | `CuentaService.cs`; `UI/CuentasControl.cs`; `tests/GestionPymes.Tests/CobranzasTests.cs` | Saldo, vencimiento, morosidad y buckets Corriente/30/60/90/+90 por cliente o proveedor, con fecha de corte y filtro por entidad. |
-| Recibos con todos los medios de pago | **PARCIAL** | `Enums.cs:73-82`; `CuentaService.cs:211-244` | Cobro con `MedioPago` y comprobante `CO-…`; sin entidad Recibo ni impresión. |
+| Recibos con todos los medios de pago | **OK** | `Application/Servicios/ReglasRecibo.cs`; `CuentaService.cs`; `UI/Impresion/ImpresorRecibo.cs`; `UI/CuentasControl.cs`; `tests/GestionPymes.Tests/RecibosTests.cs` | Recibo generado desde el movimiento de cobro/pago, con todos los medios de pago, impresión en 80 mm y PDF. Sin entidad Recibo ni tabla nueva: las líneas son reglas puras. |
 | Límite de crédito con bloqueo configurable | **OK** | `Cliente.cs:12`; `FacturaService.cs`; `tests/GestionPymes.Tests/CobranzasTests.cs` | `LimiteCredito > 0` bloquea la factura cuando saldo + total exceden el tope; `0` conserva el comportamiento histórico sin límite. Configurable por cliente en alta/edición, importación y sincronización. |
 | Recordatorios automáticos de deuda | **NO** | `Cliente.cs:5-14`; `ServiciosApp.cs:16-32` | Solo email; sin servicio/job de notificaciones. |
 | Cheques en cartera, depositados, rechazados, endosados | **NO** | `Enums.cs:73-82`; `IUnitOfWork.cs:7-29` | `Cheque` es sólo valor del enum `MedioPago`. |

@@ -20,9 +20,10 @@ tocó GestionLogistica ni su rama de auditoría.
 | Límite de crédito y antigüedad de deuda por buckets | Implementado | `774bbfe` |
 | Toma de inventario con conteo físico y ajustes | Implementado | `27c7b80` |
 | Retenciones de ganancias, IVA e IIBB en pagos | Implementado | `7f53256` |
+| Recibos de cobro/pago con impresión en 80 mm | Implementado | (este corte) |
 
 La matriz de brechas pasó de **24 OK / 38 PARCIAL / 32 NO** a
-**35 OK / 30 PARCIAL / 28 NO**.
+**36 OK / 29 PARCIAL / 28 NO**.
 
 ## Decisiones respetadas
 
@@ -60,6 +61,9 @@ La matriz de brechas pasó de **24 OK / 38 PARCIAL / 32 NO** a
   el IVA, total para Ganancias y subtotal para IIBB; se rechaza si la suma excede
   el saldo. Al anular una compra pagada se revierten también esos asientos y sigue
   rigiendo el doble control de `Aprobar`.
+- Los recibos no crearon entidad ni tabla: se derivan de un movimiento de cobro o
+  pago ya registrado. Sólo se imprimen movimientos de cobro/pago (no deudas), con
+  `Cuentas/Leer`, líneas de hasta 32 caracteres y el mismo PDF estrecho del ticket.
 - Ninguna contraseña, clave API ni cadena de conexión se escribió en el repo ni en
   la evidencia.
 
@@ -72,12 +76,12 @@ dotnet run --project tests/GestionPymes.UI.Smoke -c Release --no-build
 dotnet run --project tests/GestionPymes.DB.Check -c Release --no-build   # GESTIONPYMES_DB del entorno aislado
 ```
 
-Resultados: build 0 errores/0 advertencias; 90/90 tests; smoke `RESULTADO: OK`;
+Resultados: build 0 errores/0 advertencias; 93/93 tests; smoke `RESULTADO: OK`;
 `GestionPymes.DB.Check` `RESULTADO BD: OK`. El detalle está en
 `docs/evidencia/ola1-facturacion-documentos.txt`.
 
 ## Queda pendiente de la Ola 1
 
-Costeo, recibos con impresión, apertura y cierre de
-caja con conciliación, plan de cuentas y cierre de períodos, y stock valorizado.
+Costeo, apertura y cierre de caja con conciliación,
+plan de cuentas y cierre de períodos, y stock valorizado.
 Las Olas 2 y 3 siguen según `docs/GAP_SPEC_MODULOS.md`.

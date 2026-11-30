@@ -441,6 +441,42 @@ try
                     && app.Cuentas.Saldo(TipoCuenta.Proveedor, proveedor.Id) == 0m);
             }
         }
+
+        var cobro = app.Cuentas.Registrar(TipoCuenta.Cliente, cliente.Id, 25m,
+            "Cobro smoke con recibo", "Efectivo", esCredito: true, comprobante: "RC-SMOKE-001");
+        Verificar("E2E cobro registrado para el recibo", cobro);
+        if (cobro)
+        {
+            using var cuentasReciboUi = new CuentasControl(app);
+            cuentasReciboUi.Show();
+            ((ComboBox)Campo(cuentasReciboUi, "_entidad")).SelectedValue = cliente.Id;
+            Application.DoEvents();
+            var grillaMovimientos = (DataGridView)Campo(cuentasReciboUi, "_grilla");
+            var filaRecibo = grillaMovimientos.Rows.Cast<DataGridViewRow>()
+                .FirstOrDefault(r => r.Cells["Comprobante"].Value as string == "RC-SMOKE-001");
+            Verificar("E2E movimiento del recibo visible en CuentasControl", filaRecibo != null);
+            if (filaRecibo != null)
+            {
+                grillaMovimientos.CurrentCell = filaRecibo.Cells["Id"];
+                string rutaRecibo = Path.Combine(Path.GetTempPath(), "gp-smoke-recibo-"
+                    + Guid.NewGuid().ToString("N") + ".pdf");
+                try
+                {
+                    bool guardado = cuentasReciboUi.ImprimirReciboSeleccionado(rutaRecibo);
+                    string contenidoRecibo = Encoding.ASCII.GetString(File.ReadAllBytes(rutaRecibo));
+                    Verificar("E2E recibo 80 mm generado desde CuentasControl",
+                        guardado && cuentasReciboUi.UltimoRecibo != null
+                        && cuentasReciboUi.UltimoRecibo.Importe == 25m
+                        && contenidoRecibo.StartsWith("%PDF-", StringComparison.Ordinal)
+                        && contenidoRecibo.Contains("/MediaBox [0 0 250 560]", StringComparison.Ordinal)
+                        && cuentasReciboUi.UltimoRecibo.Lineas.All(l => l.Length <= ReglasRecibo.Ancho));
+                }
+                finally
+                {
+                    try { File.Delete(rutaRecibo); } catch (IOException) { }
+                }
+            }
+        }
     });
     hilo.SetApartmentState(ApartmentState.STA);
     hilo.Start();

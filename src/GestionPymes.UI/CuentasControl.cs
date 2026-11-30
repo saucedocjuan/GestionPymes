@@ -1,7 +1,9 @@
 using System.Drawing;
 using System.Windows.Forms;
+using GestionPymes.Application.Servicios;
 using GestionPymes.Domain;
 using GestionPymes.Domain.Entities;
+using GestionPymes.UI.Impresion;
 
 namespace GestionPymes.UI;
 
@@ -19,6 +21,8 @@ public sealed class CuentasControl : UserControl
     private readonly DataGridView _vencimientos = new() { ReadOnly = true, AutoGenerateColumns = true, AllowUserToAddRows = false, Dock = DockStyle.Fill, BackgroundColor = Color.White, BorderStyle = BorderStyle.None };
     private readonly DataGridView _antiguedad = new() { ReadOnly = true, AutoGenerateColumns = true, AllowUserToAddRows = false, Dock = DockStyle.Fill, BackgroundColor = Color.White, BorderStyle = BorderStyle.None };
 
+    public ReciboDatos? UltimoRecibo { get; private set; }
+
     public CuentasControl(ServiciosApp app)
     {
         _app = app;
@@ -30,7 +34,8 @@ public sealed class CuentasControl : UserControl
             Etiqueta("Monto"), _monto, Etiqueta("Concepto"), _concepto,
             Etiqueta("Forma de pago"), _formaPago, _esCredito, Boton("Registrar movimiento", Registrar),
             Boton("Cobro rápido", (_, _) => CobroPagoRapido(true)),
-            Boton("Pago rápido", (_, _) => CobroPagoRapido(false))
+            Boton("Pago rápido", (_, _) => CobroPagoRapido(false)),
+            Boton("Imprimir recibo", (_, _) => ImprimirReciboSeleccionado(null))
         });
         _tipo.DataSource = Enum.GetValues<TipoCuenta>();
         _tipo.SelectedIndexChanged += (_, _) => CargarEntidades();
@@ -156,7 +161,7 @@ public sealed class CuentasControl : UserControl
             _saldo.Text = "Saldo: —";
         _grilla.DataSource = null;
         _grilla.DataSource = _app.Cuentas.Listar(Tipo, _entidad.SelectedValue as int?)
-            .Select(m => new { m.Fecha, m.Concepto, m.Debito, m.Credito, m.Saldo, m.FormaPago, m.Comprobante })
+            .Select(m => new { m.Id, m.Fecha, m.Concepto, m.Debito, m.Credito, m.Saldo, m.FormaPago, m.Comprobante })
             .ToList();
 
         _vencimientos.DataSource = null;
@@ -174,5 +179,37 @@ public sealed class CuentasControl : UserControl
                 a.EntidadNombre, a.Corriente, a.Hasta30, a.Hasta60, a.Hasta90, a.Mas90, a.Total
             })
             .ToList();
+    }
+
+    /// <summary>
+    /// Imprime el recibo del movimiento seleccionado. Con <paramref name="archivo"/>
+    /// se guarda sin diálogo (útil para pruebas E2E); sin él se pide la ruta al usuario.
+    /// </summary>
+    public bool ImprimirReciboSeleccionado(string? archivo)
+    {
+        if (_grilla.CurrentRow?.Cells["Id"].Value is not int id)
+        {
+            MessageBox.Show("Seleccione un movimiento.", "Cuentas", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return false;
+        }
+        var resultado = _app.Cuentas.Recibo(id);
+        if (!resultado)
+        {
+            MessageBox.Show(resultado.Error, "Cuentas", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return false;
+        }
+        if (archivo == null)
+        {
+            using var dialogo = new SaveFileDialog
+            {
+                Filter = "PDF (*.pdf)|*.pdf",
+                FileName = "Recibo-" + resultado.Valor!.Comprobante + ".pdf"
+            };
+            if (dialogo.ShowDialog() != DialogResult.OK) return false;
+            archivo = dialogo.FileName;
+        }
+        ImpresorRecibo.GuardarPdf(resultado.Valor!, archivo);
+        UltimoRecibo = resultado.Valor;
+        return true;
     }
 }
