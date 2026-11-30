@@ -107,12 +107,21 @@ public sealed class CompraService : ServicioBase
 
     public Result Anular(int id)
     {
-        var autorizacion = Autorizar(Modulo.Compras, Accion.Eliminar);
+        var autorizacion = Autorizar(Modulo.Compras, Accion.Anular);
         if (!autorizacion) return autorizacion;
 
         var compra = UoW.Compras.Obtener(id);
         if (compra == null) return Result.Fallo("No se encontró la compra.");
         if (compra.Estado == EstadoComprobante.Anulada) return Result.Fallo("La compra ya está anulada.");
+
+        // Doble control: revertir un comprobante pagado necesita aprobación.
+        if (compra.Estado == EstadoComprobante.Pagada)
+        {
+            var aprobacion = Autorizar(Modulo.Compras, Accion.Aprobar);
+            if (!aprobacion) return aprobacion;
+            Auditar(Modulo.Compras, Accion.Aprobar, "Compra", compra.Id,
+                "Aprobación para anular la compra pagada " + compra.Numero);
+        }
 
         foreach (var item in compra.Items)
             MovimientosHelper.RegistrarMovimientoStock(UoW, item.ProductoId, TipoMovimientoStock.Salida,
@@ -121,7 +130,7 @@ public sealed class CompraService : ServicioBase
         compra.Estado = EstadoComprobante.Anulada;
         MovimientosHelper.RevertirComprobante(UoW, TipoCuenta.Proveedor, compra.ProveedorId, compra.Numero, UsuarioId);
         UoW.Compras.Actualizar(compra);
-        Auditar(Modulo.Compras, Accion.Eliminar, "Compra", compra.Id, "Anulación " + compra.Numero);
+        Auditar(Modulo.Compras, Accion.Anular, "Compra", compra.Id, "Anulación " + compra.Numero);
         UoW.GuardarCambios();
         return Result.Ok();
     }

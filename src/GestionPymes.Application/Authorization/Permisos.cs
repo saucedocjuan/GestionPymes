@@ -5,6 +5,8 @@ namespace GestionPymes.Application.Authorization;
 
 /// <summary>
 /// Matriz de permisos. Se comprueba en los servicios, nunca sólo en la interfaz.
+/// `Aprobar` queda reservado a Administrador: anular un comprobante pagado
+/// requiere una segunda autoridad además de quien puede anular.
 /// </summary>
 public static class Permisos
 {
@@ -14,7 +16,7 @@ public static class Permisos
         [Rol.Vendedor] = new()
         {
             [Modulo.Clientes] = new[] { Accion.Leer, Accion.Crear, Accion.Editar },
-            [Modulo.Facturacion] = new[] { Accion.Leer, Accion.Crear, Accion.Editar },
+            [Modulo.Facturacion] = new[] { Accion.Leer, Accion.Crear, Accion.Editar, Accion.Anular },
             [Modulo.Cuentas] = new[] { Accion.Leer, Accion.Crear, Accion.Editar },
             [Modulo.Productos] = new[] { Accion.Leer },
             [Modulo.Inicio] = new[] { Accion.Leer },
@@ -29,7 +31,7 @@ public static class Permisos
             [Modulo.Productos] = new[] { Accion.Leer, Accion.Crear, Accion.Editar },
             [Modulo.Inventario] = new[] { Accion.Leer, Accion.Crear, Accion.Editar },
             [Modulo.Proveedores] = new[] { Accion.Leer, Accion.Crear, Accion.Editar },
-            [Modulo.Compras] = new[] { Accion.Leer, Accion.Crear, Accion.Editar },
+            [Modulo.Compras] = new[] { Accion.Leer, Accion.Crear, Accion.Editar, Accion.Anular },
             [Modulo.Inicio] = new[] { Accion.Leer },
             [Modulo.Reportes] = new[] { Accion.Leer },
             [Modulo.Contabilidad] = new[] { Accion.Leer },

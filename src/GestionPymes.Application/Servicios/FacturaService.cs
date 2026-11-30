@@ -136,12 +136,21 @@ public sealed class FacturaService : ServicioBase
 
     public Result Anular(int id)
     {
-        var autorizacion = Autorizar(Modulo.Facturacion, Accion.Eliminar);
+        var autorizacion = Autorizar(Modulo.Facturacion, Accion.Anular);
         if (!autorizacion) return autorizacion;
 
         var factura = UoW.Facturas.Obtener(id);
         if (factura == null) return Result.Fallo("No se encontró la factura.");
         if (factura.Estado == EstadoComprobante.Anulada) return Result.Fallo("La factura ya está anulada.");
+
+        // Doble control: revertir un comprobante cobrado necesita aprobación.
+        if (factura.Estado == EstadoComprobante.Pagada)
+        {
+            var aprobacion = Autorizar(Modulo.Facturacion, Accion.Aprobar);
+            if (!aprobacion) return aprobacion;
+            Auditar(Modulo.Facturacion, Accion.Aprobar, "Factura", factura.Id,
+                "Aprobación para anular la factura pagada " + factura.Numero);
+        }
 
         foreach (var item in factura.Items.Where(i => i.ProductoId.HasValue))
             MovimientosHelper.RegistrarMovimientoStock(UoW, item.ProductoId!.Value, TipoMovimientoStock.Entrada,
@@ -150,7 +159,7 @@ public sealed class FacturaService : ServicioBase
         factura.Estado = EstadoComprobante.Anulada;
         MovimientosHelper.RevertirComprobante(UoW, TipoCuenta.Cliente, factura.ClienteId, factura.Numero, UsuarioId);
         UoW.Facturas.Actualizar(factura);
-        Auditar(Modulo.Facturacion, Accion.Eliminar, "Factura", factura.Id, "Anulación " + factura.Numero);
+        Auditar(Modulo.Facturacion, Accion.Anular, "Factura", factura.Id, "Anulación " + factura.Numero);
         UoW.GuardarCambios();
         return Result.Ok();
     }

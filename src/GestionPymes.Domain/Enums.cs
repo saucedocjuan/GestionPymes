@@ -52,7 +52,12 @@ public enum Accion
     Leer,
     Crear,
     Editar,
-    Eliminar
+    Eliminar,
+    // Se agrega al final para no cambiar los valores numéricos existentes.
+    // Anular revierte un comprobante sin borrarlo; Aprobar autoriza las
+    // operaciones sensibles (por ejemplo, anular un comprobante ya pagado).
+    Anular,
+    Aprobar
 }
 
 public enum TipoComprobanteFE

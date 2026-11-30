@@ -43,6 +43,52 @@ public class ReglasNegocioTests
     }
 
     [Fact]
+    public void Anular_es_una_accion_propia_y_no_se_disfraza_de_eliminar()
+    {
+        using var esc = new Escenario();
+        var cliente = esc.CrearCliente();
+        var producto = esc.CrearProducto();
+
+        Assert.True(Permisos.Puede(Rol.Administrador, Modulo.Facturacion, Accion.Anular));
+        Assert.True(Permisos.Puede(Rol.Vendedor, Modulo.Facturacion, Accion.Anular));
+        Assert.False(Permisos.Puede(Rol.Consulta, Modulo.Facturacion, Accion.Anular));
+        Assert.False(Permisos.Puede(Rol.Consulta, Modulo.Facturacion, Accion.Eliminar));
+
+        var sinPermiso = esc.CrearFactura(cliente, producto);
+        esc.Iniciar(Rol.Consulta);
+        var rechazo = esc.Facturas.Anular(sinPermiso.Id);
+        Assert.False(rechazo);
+        Assert.Contains("anular", rechazo.Error, StringComparison.OrdinalIgnoreCase);
+
+        esc.Iniciar(Rol.Vendedor);
+        var permitida = esc.CrearFactura(cliente, producto);
+        Assert.True(esc.Facturas.Anular(permitida.Id));
+        Assert.Contains(esc.UoW.Auditoria.Listar(), a => a.Entidad == "Factura" && a.EntidadId == permitida.Id
+            && a.Accion == Accion.Anular);
+    }
+
+    [Fact]
+    public void Anular_un_comprobante_pagado_requiere_aprobacion_del_administrador()
+    {
+        using var esc = new Escenario();
+        var cliente = esc.CrearCliente();
+        var producto = esc.CrearProducto();
+        var factura = esc.CrearFactura(cliente, producto);
+        Assert.True(esc.Facturas.MarcarPagada(factura.Id, "Efectivo"));
+
+        esc.Iniciar(Rol.Vendedor);
+        var rechazo = esc.Facturas.Anular(factura.Id);
+        Assert.False(rechazo);
+        Assert.Contains("aprobar", rechazo.Error, StringComparison.OrdinalIgnoreCase);
+
+        esc.Iniciar(Rol.Administrador);
+        Assert.True(esc.Facturas.Anular(factura.Id));
+        var auditorias = esc.UoW.Auditoria.Listar().Where(a => a.EntidadId == factura.Id).ToList();
+        Assert.Contains(auditorias, a => a.Accion == Accion.Aprobar);
+        Assert.Contains(auditorias, a => a.Accion == Accion.Anular);
+    }
+
+    [Fact]
     public void Editar_producto_nunca_sobrescribe_el_stock()
     {
         using var esc = new Escenario();
