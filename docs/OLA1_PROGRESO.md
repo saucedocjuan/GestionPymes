@@ -19,7 +19,7 @@ tocó GestionLogistica ni su rama de auditoría.
 | Mostrador con lector de códigos y ticket 80 mm | Implementado | `87c23c5` |
 | Límite de crédito y antigüedad de deuda por buckets | Implementado | `774bbfe` |
 | Toma de inventario con conteo físico y ajustes | Implementado | `27c7b80` |
-| Retenciones de ganancias, IVA e IIBB en pagos | Implementado | (este corte) |
+| Retenciones de ganancias, IVA e IIBB en pagos | Implementado | `7f53256` |
 
 La matriz de brechas pasó de **24 OK / 38 PARCIAL / 32 NO** a
 **35 OK / 30 PARCIAL / 28 NO**.
