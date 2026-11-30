@@ -12,16 +12,16 @@ de `src/`, migraciones SQL, tests y documentación. Estado verificado por archiv
 
 ## Resumen ejecutivo
 
-94 requisitos relevados: **15 OK (16%)**, **40 PARCIAL (43%)**, **39 NO (41%)**.
+94 requisitos relevados: **24 OK (26%)**, **38 PARCIAL (40%)**, **32 NO (34%)**.
 Es un conteo de ítems de la especificación, no de tests ni de líneas de código.
+Estado actualizado al cierre de la Ola 0: los siete bloqueantes transversales y las
+tareas adicionales de esa ola quedaron implementados y verificados; el detalle y los
+comandos de verificación están en `docs/OLA0_PROGRESO.md`.
 
-La base transversal —la que el usuario marcó como "todo lo demás depende de esto"— es
-la zona más débil: sólo 4 de 14 ítems están completos. Faltan multiempresa,
-búsqueda global, contraasientos, permisos de anulación/aprobación y visor de
-auditoría; y backups, auditoría, anulaciones y exportación son parciales.
-**Conviene cerrar esa capa antes de sumar funcionalidad de ventas o compras**, porque
-muchas de esas funciones se apoyan en ella (por ejemplo, contraasientos para
-anular, `empresa_id` para multiempresa y permisos finos para aprobar).
+La base transversal —la que el usuario marcó como "todo lo demás depende de esto"— pasó
+de 4 a 12 de 14 ítems completos. Siguen abiertos el borrado físico de algunos
+maestros y la prueba automática de restauración en CI.
+Las brechas restantes son funcionales (Olas 1 a 3), no de infraestructura.
 
 ### Bloqueantes de la base (Orden 0)
 
@@ -57,19 +57,19 @@ anular, `empresa_id` para multiempresa y permisos finos para aprobar).
 | Requisito | Estado | Evidencia | Observación |
 |---|---|---|---|
 | Multiusuario con roles y permisos | **OK** | `Domain/Entities/Usuario.cs:7-13`; `Application/Servicios/AuthService.cs:31-61`; `Application/Authorization/Permisos.cs:11-55`; `ServicioBase.cs:27-32`; `UI/FormPrincipal.cs:170-183` | Login, matriz rol/módulo y verificación en servicios y menú. |
-| Permisos por función **ver / crear / anular / aprobar** | **NO** | `Domain/Enums.cs:50-56`; `Permisos.cs:13-41`; `FacturaService.cs:137-140` | `Accion` sólo tiene `Leer/Crear/Editar/Eliminar`. Anular se autoriza como `Eliminar`; no existe `Aprobar` como permiso. |
+| Permisos por función **ver / crear / anular / aprobar** | **OK** | `Domain/Enums.cs:57-65`; `Application/Authorization/Permisos.cs:48-82`; `Application/Servicios/FacturaService.cs`; `tests/GestionPymes.Tests/ReglasNegocioTests.cs` | `Accion` incluye `Anular` y `Aprobar`; anular una factura pagada exige `Aprobar`, reservado a `Administrador`. |
 | Auditoría quién / qué / cuándo | **OK** | `Domain/Entities/Auditoria.cs:8-15`; `ServicioBase.cs:38-50`; `AuthService.cs:52-57`; `Migraciones/001_inicial.sql:159-170` | Entidad, helper centralizado, tabla con índice por fecha y auditoría de login. |
-| Auditoría sin poder borrar | **PARCIAL** | `Auditoria.cs:5`; `IRepository.cs:15`; `RepositorioSql.cs:84-89`; `001_inicial.sql:159-170` | Inmutable por convención: el repositorio genérico expone `Eliminar`; no hay trigger ni restricción en BD. Tampoco hay endpoint de borrado. |
-| Visualizar auditoría | **NO** | `UI/FormPrincipal.cs:31-50` | No hay menú ni control de auditoría en la UI. |
+| Auditoría sin poder borrar | **OK** | `Infrastructure/Migraciones/007_auditoria_inmutable.sql`; `Application/Servicios/AuditoriaService.cs`; `tests/GestionPymes.DB.Check/Program.cs` | Trigger de BD que rechaza UPDATE/DELETE y repositorio de sólo lectura en memoria; las pruebas lo verifican. |
+| Visualizar auditoría | **OK** | `UI/AuditoriaControl.cs`; `UI/FormPrincipal.cs`; `Application/Authorization/Permisos.cs` | Menú *Auditoría* con permiso propio (`Modulo.Auditoria`), filtros y exportación CSV. |
 | Anulación lógica | **OK** | `FacturaService.cs:137-155`; `CompraService.cs:108-126`; `MovimientosHelper.cs:33-48`; `tests/ReglasNegocioTests.cs:110-144` | Cambia estado a `Anulada`, revierte movimientos con sufijo `-ANU` y devuelve stock. |
-| Anulación con **contraasiento contable** | **NO** | `ContabilidadService.cs:62-93`; `Migraciones/003_integridad.sql:7-8` | Los comprobantes anulados se excluyen de `GenerarAsientos`; no se genera asiento inverso y el índice único impide duplicar origen. |
+| Anulación con **contraasiento contable** | **OK** | `Application/Servicios/ContabilidadService.cs`; `Application/Servicios/FacturaService.cs`; `tests/GestionPymes.Tests/ReglasNegocioTests.cs` | Al anular un comprobante contabilizado se genera el asiento inverso con origen `Anulación …`, en la misma transacción y sin duplicados. |
 | Nunca borrado físico | **PARCIAL** | `RepositorioSql.cs:84-89`; `ClienteService.cs:48-59`; `ProductoService.cs:65-74`; `UsuarioService.cs:103-110` | Facturas y compras no se borran; clientes, productos, usuarios y reportes sí usan `DELETE` físico. |
 | Backups (pg_dump/pg_restore, verificación, retención) | **OK** | `Infrastructure/Backup/RespaldadorPostgres.cs:30-86`; `BackupService.cs:27-46,116-161` | Dump `.partial`, cabecera `PGDMP`, `pg_restore --list`, restauración y retención de dumps propios. |
-| Backups **automáticos** | **PARCIAL** | `UI/FormBackupProgramado.cs:9-11,51-52`; `FormPrincipal.cs:18,142-162`; `INSTALACION.md:86-90` | Configuración 1–720 h y retención, pero el disparador es un `Timer` de WinForms: sólo corre con la app abierta. |
+| Backups **automáticos** | **OK** | `src/GestionPymes.Programador/Program.cs`; `docs/BACKUP_PROGRAMADO.md`; `Application/Servicios/BackupService.cs` | Job de consola para Task Scheduler/cron; respeta frecuencia y retención, funciona con la UI cerrada. El `Timer` de WinForms fue retirado. |
 | Restauración **probada** | **PARCIAL** | `FormRespaldos.cs:101-114`; `BackupService.cs:74-92`; `tests/DB.Check/Program.cs:327-343`; `.github/workflows/ci.yml:27-30` | La prueba real de dump/restore es condicional y manual; CI no la ejecuta. |
-| Multiempresa (una instalación, varias razones sociales) | **NO** | `EmpresaConfig.cs:5-23`; `001_inicial.sql:148-174`; `ConfiguracionService.cs:13-35` | No hay `empresa_id` en entidades ni tablas; `EmpresaConfig` es única y no hay selector. |
-| Búsqueda rápida en todas las pantallas | **NO** | `FormPrincipal.cs:30-50`; `FacturasControl.cs:13-15,30-31`; `ComprasControl.cs:11,25-26` | Sólo filtros puntuales (número/cliente/proveedor y fechas). No hay búsqueda global. |
-| Exportar todo a Excel y PDF | **PARCIAL** | `ReportesControl.cs:31,98-116`; `ContabilidadControl.cs:43-46,84-106`; `FacturasControl.cs:20,107-120`; `Impresion/XlsxSimple.cs:8-10`; `Impresion/PdfSimple.cs:6-12` | XLSX en reportes y libros IVA; CSV en varios; PDF sólo en facturas. El resto no exporta. |
+| Multiempresa (una instalación, varias razones sociales) | **OK** | `Domain/Common/ContextoEmpresa.cs`; `Infrastructure/Migraciones/009_multiempresa.sql`; `UI/FormLogin.cs`; `UI/EmpresasControl.cs`; `tests/GestionPymes.Tests/MultiempresaTests.cs` | `empresa_id` en 23 tablas, contexto por sesión, selector en login y menú *Empresas*; migración no destructiva, datos previos en empresa 1. |
+| Búsqueda rápida en todas las pantallas | **OK** | `Application/Servicios/BusquedaGlobalService.cs`; `UI/BusquedaGlobalControl.cs`; `UI/FormPrincipal.cs` | Menú *Buscar*: clientes, proveedores, productos, facturas, compras, asientos y usuarios, filtrados por permiso y empresa. |
+| Exportar todo a Excel y PDF | **OK** | `Application/Servicios/ExportacionService.cs`; `UI/ExportacionControl.cs`; `UI/Impresion/XlsxSimple.cs`; `UI/Impresion/PdfSimple.cs` | Menú *Exportar* con 11 módulos, vista previa y salida CSV/XLSX/PDF; el permiso se comprueba por módulo de origen. |
 
 ---
 
@@ -182,7 +182,7 @@ anular, `empresa_id` para multiempresa y permisos finos para aprobar).
 |---|---|---|---|
 | Campos personalizados en clientes, productos y comprobantes | **NO** | `Cliente.cs:5`; `Producto.cs:5`; `Factura.cs:5` | Modelos fijos, sin metadatos. |
 | Datos de empresa, logo y formatos de comprobante | **PARCIAL** | `ConfiguracionControl.cs:22`; `ImpresorFactura.cs:27` | Datos editables; sin logo y diseño codificado. |
-| Módulos que se activan/desactivan | **NO** | `AUDITORIA_MODULOS.md:10`; `FormPrincipal.cs:170` | El menú se agrega siempre; el permiso sólo bloquea el click. |
+| Módulos que se activan/desactivan | **OK** | `Application/Authorization/Permisos.cs`; `Infrastructure/Migraciones/008_modulos_activos.sql`; `UI/FormPrincipal.cs`; `Application/Servicios/ConfiguracionService.cs` | `EmpresaConfig.ModulosActivos` persiste la selección; vacía = todos activos; núcleo no desactivable; el menú se oculta y los servicios se bloquean. |
 | Plantillas por rubro al instalar | **NO** | `instalar.ps1:19`; `EmpresaConfig.cs:5` | Sin selección de rubro ni plantillas. |
 | Numeración configurable por punto de venta | **PARCIAL** | `FacturacionElectronicaService.cs:114`; `FacturaService.cs:158` | Aplica a electrónicos; facturas/compras locales numeran por año sin él. |
 
@@ -191,9 +191,9 @@ anular, `empresa_id` para multiempresa y permisos finos para aprobar).
 | Requisito | Estado | Evidencia | Observación |
 |---|---|---|---|
 | Claves con hash fuerte, bloqueo, sesiones, cambio obligatorio | **PARCIAL** | `PasswordHasher.cs:12`; `AuthService.cs:12,97`; `FormLogin.cs:88` | PBKDF2-SHA256, lockout, gate de clave temporal y cambio obligatorio; sesión única en memoria sin expiración. |
-| Rendimiento con 100.000 productos y 5 años | **PARCIAL** | `001_inicial.sql:45`; `RepositorioSql.cs:51`; `README.md:84` | Hay índices y topes de grilla, pero `Listar()` trae tablas completas; sin paginación en servidor ni prueba de carga. |
+| Rendimiento con 100.000 productos y 5 años | **PARCIAL** | `Domain/Repositories/Pagina.cs`; `Infrastructure/Persistencia/RepositorioSql.cs`; `Api/Program.cs`; `tests/GestionPymes.Tests/PaginacionTests.cs` | Paginación `LIMIT/OFFSET` en BD, endpoint `/api/productos` y prueba de carga con 100.000 productos. Las grillas de escritorio todavía cargan listas completas. |
 | Migraciones con control de versión | **OK** | `MigradorEsquema.cs:24,55` | `schema_migrations` con SHA-256, transacción por migración y rechazo de reescrituras. |
 | Actualizaciones sin perder datos | **PARCIAL** | `ActualizadorService.cs:104`; `INSTALACION.md:91` | Descarga a carpeta de preparación; reemplazo manual con reinicio; BD no se toca. |
 | Manual de usuario y ayuda dentro del sistema | **NO** | `FormPrincipal.cs:31,105` | No hay entrada "Ayuda". |
-| Importadores desde Excel / Tango | **NO** | `XlsxSimple.cs:7`; `AUDITORIA.md:103` | XLSX es sólo escritura; Tango aparece sólo como referencia. |
+| Importadores desde Excel / Tango | **PARCIAL** | `Application/Servicios/ImportacionService.cs`; `UI/ImportacionControl.cs`; `tests/GestionPymes.Tests/ImportacionTests.cs` | CSV y XLSX de clientes, proveedores y productos con validación por servicios; falta el formato propietario de Tango. |
 | Instalación en menos de un día | **PARCIAL** | `instalar.ps1:1`; `INSTALACION.md:14` | Portable y acceso directo; requiere PostgreSQL externo, configuración manual y reinicio; sin MSI ni firma. |

@@ -1,0 +1,6 @@
+﻿Comando: dotnet run --project src/GestionPymes.Programador/GestionPymes.Programador.csproj -c Release --no-build
+Condición: variable GESTIONPYMES_DB no definida
+Salida: Defina GESTIONPYMES_DB antes de ejecutar el programador.
+Código de salida: 2
+
+No se imprimió ninguna cadena de conexión, contraseña ni clave.

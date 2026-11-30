@@ -1,0 +1,43 @@
+﻿PASS  Migraciones iniciales disponibles
+PASS  Migraciones idempotentes
+PASS  Migración v3 registrada
+PASS  Migración de integridad registrada
+PASS  Migración de bloqueo registrada
+PASS  Migración de balance registrada
+PASS  Trigger de balance en asiento_items
+PASS  Migración de endurecimiento registrada
+PASS  Migración de auditoría inmutable registrada
+PASS  Triggers de auditoría inmutable
+PASS  Columna de módulos activos
+PASS  Migración de multiempresa registrada
+PASS  Migración de secuencia de empresas registrada
+PASS  Partición por empresa en las 23 tablas
+PASS  FK de empresa en tablas núcleo
+PASS  Índices de identidad normalizada
+PASS  FKs de depósito y lote en stock
+PASS  Columnas de bloqueo en usuarios
+PASS  Índice único de asientos por origen
+PASS  Tablas v3 creadas
+PASS  Columnas v3 en facturas
+PASS  Seed de depósito y caja principal
+PASS  Auditoría inmutable en PostgreSQL
+PASS  Aislamiento de empresas en PostgreSQL
+PASS  Checksum rechaza migraciones modificadas
+PASS  Asiento duplicado rechazado por índice único
+PASS  Asiento balanceado aceptado por PostgreSQL
+PASS  Asiento desbalanceado rechazado por PostgreSQL
+PASS  Identidad normalizada rechaza espacios
+PASS  Seed no reinserta admin renombrado
+PASS  Paginación en servidor PostgreSQL
+PASS  Seed idempotente del administrador
+PASS  Cambio de clave temporal desbloquea servicios
+PASS  Alta de cliente en PostgreSQL
+PASS  Alta de producto con stock inicial
+PASS  Stock inicial registrado
+PASS  Factura con items e IVA en PostgreSQL
+PASS  Stock descontado en PostgreSQL
+PASS  DescartarCambios revierte la transacción
+PASS  Auditoria persistida
+PASS  Numeración consecutiva
+PASS  Datos de prueba limpiados
+RESULTADO BD: OK

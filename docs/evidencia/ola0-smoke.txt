@@ -1,0 +1,54 @@
+﻿PASS  DashboardControl
+PASS  CrudControl<Cliente>
+PASS  CrudControl<Proveedor>
+PASS  CrudControl<Producto>
+PASS  InventarioControl
+PASS  FacturasControl
+PASS  ComprasControl
+PASS  CuentasControl
+PASS  ReportesControl
+PASS  BusquedaGlobalControl
+PASS  ExportacionControl
+PASS  ImportacionControl
+PASS  UsuariosControl
+PASS  AuditoriaControl
+PASS  ConfiguracionControl
+PASS  EmpresasControl
+PASS  ElectronicaControl
+PASS  ContabilidadControl
+PASS  TesoreriaControl
+PASS  SucursalesControl
+PASS  ReportesAvanzadosControl
+PASS  FormBackupProgramado
+PASS  FacturaEditor
+PASS  CompraEditor
+PASS  FormPrincipal
+PASS  Estilo grilla DashboardControl
+PASS  Estilo grilla CrudControl<Cliente>
+PASS  Estilo grilla CrudControl<Producto>
+PASS  Estilo grilla FacturasControl
+PASS  Estilo grilla ComprasControl
+PASS  Estilo grilla InventarioControl
+PASS  Estilo grilla CuentasControl
+PASS  Estilo grilla UsuariosControl
+PASS  Estilo grilla AuditoriaControl
+PASS  Estilo grilla ElectronicaControl
+PASS  Estilo grilla ContabilidadControl
+PASS  Estilo grilla TesoreriaControl
+PASS  Estilo grilla SucursalesControl
+PASS  Estilo grilla ReportesControl
+PASS  Estilo grilla ReportesAvanzadosControl
+PASS  Estilo grilla FacturaEditor
+PASS  Estilo grilla CompraEditor
+PASS  E2E alta de cliente y producto desde la UI
+PASS  E2E alta de empresa desde la UI
+PASS  E2E búsqueda global desde la UI
+PASS  E2E factura creada desde FacturaEditor
+PASS  E2E stock descontado por la factura
+PASS  E2E cobro desde FacturasControl
+PASS  E2E anulación desde FacturasControl
+PASS  E2E stock restaurado tras anulación
+PASS  E2E cambio de contraseña desde FormCambiarClave
+PASS  E2E importación de XLSX desde la UI
+PASS  E2E generación de PDF y Excel válidos
+RESULTADO: OK
