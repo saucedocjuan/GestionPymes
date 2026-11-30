@@ -31,6 +31,7 @@ internal sealed class Escenario : IDisposable
     public CuentaService Cuentas { get; }
     public ReportesService Reportes { get; }
     public UsuarioService Usuarios { get; }
+    public AuditoriaService Auditoria { get; }
     public AuthService Auth { get; }
     public FacturacionElectronicaService Electronica { get; }
     public ContabilidadService Contabilidad { get; }
@@ -51,6 +52,7 @@ internal sealed class Escenario : IDisposable
         Cuentas = new CuentaService(UoW, Sesion, Reloj);
         Reportes = new ReportesService(UoW, Sesion, Reloj);
         Usuarios = new UsuarioService(UoW, Sesion, Reloj, Hasher);
+        Auditoria = new AuditoriaService(UoW, Sesion, Reloj);
         Auth = new AuthService(UoW, Sesion, Reloj, Hasher, Sesion);
         Electronica = new FacturacionElectronicaService(UoW, Sesion, Reloj, new FacturadorSimulado());
         Contabilidad = new ContabilidadService(UoW, Sesion, Reloj);

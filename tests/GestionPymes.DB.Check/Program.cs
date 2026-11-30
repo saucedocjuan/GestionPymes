@@ -21,7 +21,7 @@ void Verificar(string nombre, bool condicion)
 try
 {
     var aplicadas = MigradorEsquema.Aplicar(cadena);
-    Verificar("Migraciones iniciales disponibles", aplicadas.Count <= 6);
+    Verificar("Migraciones iniciales disponibles", aplicadas.Count <= 7);
 
     aplicadas = MigradorEsquema.Aplicar(cadena);
     Verificar("Migraciones idempotentes", aplicadas.Count == 0);
@@ -53,6 +53,19 @@ try
         using var endurecimiento = new NpgsqlCommand(
             "SELECT COUNT(*) FROM public.schema_migrations WHERE nombre='006_endurecimiento.sql'", conexion);
         Verificar("Migración de endurecimiento registrada", Convert.ToInt32(endurecimiento.ExecuteScalar()) == 1);
+
+        using var inmutable = new NpgsqlCommand(
+            "SELECT COUNT(*) FROM public.schema_migrations WHERE nombre='007_auditoria_inmutable.sql'", conexion);
+        Verificar("Migración de auditoría inmutable registrada", Convert.ToInt32(inmutable.ExecuteScalar()) == 1);
+
+        using var triggersAuditoria = new NpgsqlCommand(
+            "SELECT COUNT(*) FROM pg_trigger WHERE tgname=ANY(@nombres) " +
+            "AND tgrelid='public.auditoria'::regclass AND NOT tgisinternal", conexion);
+        triggersAuditoria.Parameters.AddWithValue("@nombres", new[]
+        {
+            "trg_auditoria_no_update", "trg_auditoria_no_delete"
+        });
+        Verificar("Triggers de auditoría inmutable", Convert.ToInt32(triggersAuditoria.ExecuteScalar()) == 2);
 
         using var indicesNormalizados = new NpgsqlCommand(
             "SELECT COUNT(*) FROM pg_indexes WHERE schemaname='public' AND indexname=ANY(@nombres)", conexion);
@@ -103,6 +116,27 @@ try
         using var semilla = new NpgsqlCommand(
             "SELECT (SELECT COUNT(*) FROM public.depositos) + (SELECT COUNT(*) FROM public.cajas)", conexion);
         Verificar("Seed de depósito y caja principal", Convert.ToInt32(semilla.ExecuteScalar()) >= 2);
+
+        // AUD-02: se inserta una fila de prueba dentro de una transacción que
+        // siempre se revierte; ningún registro real se modifica ni se borra.
+        bool auditoriaInmutable = false;
+        using (var transaccion = conexion.BeginTransaction())
+        {
+            try
+            {
+                using var insertar = new NpgsqlCommand(
+                    "INSERT INTO public.auditoria(fecha,usuario_nombre,modulo,accion,entidad,entidad_id,detalle) " +
+                    "VALUES(now(),'QA','Clientes','Leer','CheckAuditoria',0,'Prueba') RETURNING id",
+                    conexion, transaccion);
+                int id = Convert.ToInt32(insertar.ExecuteScalar()!);
+                using var borrar = new NpgsqlCommand("DELETE FROM public.auditoria WHERE id=@id", conexion, transaccion);
+                borrar.Parameters.AddWithValue("@id", id);
+                borrar.ExecuteNonQuery();
+            }
+            catch (PostgresException ex) when (ex.SqlState == "P0001") { auditoriaInmutable = true; }
+            finally { try { transaccion.Rollback(); } catch (InvalidOperationException) { } }
+        }
+        Verificar("Auditoría inmutable en PostgreSQL", auditoriaInmutable);
     }
 
     string checksumOriginal;

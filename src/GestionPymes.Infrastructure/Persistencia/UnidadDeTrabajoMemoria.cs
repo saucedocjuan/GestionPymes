@@ -26,6 +26,7 @@ public sealed class UnidadDeTrabajoMemoria : IUnitOfWork
     private readonly MemoryRepository<Usuario> _usuarios = new();
     private readonly MemoryRepository<EmpresaConfig> _empresa = new();
     private readonly MemoryRepository<Auditoria> _auditoria = new();
+    private readonly IRepository<Auditoria> _auditoriaSoloLectura;
     private readonly MemoryRepository<ComprobanteElectronico> _comprobantesFE = new();
     private readonly MemoryRepository<Asiento> _asientos = new();
     private readonly MemoryRepository<AplicacionCuenta> _aplicacionesCuenta = new();
@@ -49,7 +50,7 @@ public sealed class UnidadDeTrabajoMemoria : IUnitOfWork
     public IRepository<MovimientoCuenta> MovimientosCuenta => _movimientosCuenta;
     public IRepository<Usuario> Usuarios => _usuarios;
     public IRepository<EmpresaConfig> Empresa => _empresa;
-    public IRepository<Auditoria> Auditoria => _auditoria;
+    public IRepository<Auditoria> Auditoria => _auditoriaSoloLectura;
     public IRepository<ComprobanteElectronico> ComprobantesFE => _comprobantesFE;
     public IRepository<Asiento> Asientos => _asientos;
     public IRepository<AplicacionCuenta> AplicacionesCuenta => _aplicacionesCuenta;
@@ -74,6 +75,7 @@ public sealed class UnidadDeTrabajoMemoria : IUnitOfWork
         _archivo = archivo ?? Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
             "GestionPymes", "datos.json");
+        _auditoriaSoloLectura = new AuditoriaSoloLecturaRepository(_auditoria);
         CargarOSembrar();
     }
 

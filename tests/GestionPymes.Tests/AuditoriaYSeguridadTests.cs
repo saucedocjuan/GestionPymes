@@ -61,4 +61,34 @@ public class AuditoriaYSeguridadTests
         Assert.Contains(esc.UoW.Auditoria.Listar(),
             a => a.Modulo == Modulo.Inicio && a.Entidad == "Sesión" && a.UsuarioNombre == "Administrador");
     }
+
+    [Fact]
+    public void Auditoria_no_admite_modificacion_ni_borrado_en_el_backend_local()
+    {
+        using var esc = new Escenario();
+        esc.CrearCliente();
+        var registros = esc.UoW.Auditoria.Listar();
+        var registro = registros.First(a => a.Entidad == "Cliente");
+
+        Assert.Throws<InvalidOperationException>(() => esc.UoW.Auditoria.Actualizar(registro));
+        Assert.Throws<InvalidOperationException>(() => esc.UoW.Auditoria.Eliminar(registro.Id));
+        Assert.Equal(registros.Count, esc.UoW.Auditoria.Listar().Count);
+    }
+
+    [Fact]
+    public void Visor_de_auditoria_exige_su_propio_permiso_y_filtra()
+    {
+        using var esc = new Escenario();
+        esc.CrearCliente();
+
+        Assert.Contains(esc.Auditoria.Listar(modulo: Modulo.Clientes),
+            a => a.Entidad == "Cliente" && a.Accion == Accion.Crear);
+        Assert.NotEmpty(esc.Auditoria.Listar(texto: "Cliente QA"));
+
+        esc.Iniciar(Rol.Consulta);
+        Assert.True(esc.Auditoria.ExigirAcceso());
+        esc.Iniciar(Rol.Vendedor);
+        Assert.False(esc.Auditoria.ExigirAcceso());
+        Assert.Empty(esc.Auditoria.Listar());
+    }
 }

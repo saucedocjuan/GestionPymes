@@ -23,6 +23,7 @@ public sealed class ServiciosApp
     public CuentaService Cuentas { get; }
     public ReportesService Reportes { get; }
     public UsuarioService Usuarios { get; }
+    public AuditoriaService Auditoria { get; }
     public ConfiguracionService Configuracion { get; }
     public FacturacionElectronicaService Electronica { get; }
     public ContabilidadService Contabilidad { get; }
@@ -47,6 +48,7 @@ public sealed class ServiciosApp
         Cuentas = new CuentaService(uow, sesion, reloj);
         Reportes = new ReportesService(uow, sesion, reloj);
         Usuarios = new UsuarioService(uow, sesion, reloj, hasher);
+        Auditoria = new AuditoriaService(uow, sesion, reloj);
         Configuracion = new ConfiguracionService(uow, sesion, reloj);
 
         var simulado = new FacturadorSimulado();

@@ -58,6 +58,7 @@ try
         Probar("CuentasControl", () => new CuentasControl(app));
         Probar("ReportesControl", () => new ReportesControl(app));
         Probar("UsuariosControl", () => new UsuariosControl(app));
+        Probar("AuditoriaControl", () => new AuditoriaControl(app));
         Probar("ConfiguracionControl", () => new ConfiguracionControl(app));
         Probar("ElectronicaControl", () => new ElectronicaControl(app));
         Probar("ContabilidadControl", () => new ContabilidadControl(app));
@@ -94,6 +95,7 @@ try
         VerificarEstilo("InventarioControl", () => new InventarioControl(app), "_grilla");
         VerificarEstilo("CuentasControl", () => new CuentasControl(app), "_grilla", "_vencimientos");
         VerificarEstilo("UsuariosControl", () => new UsuariosControl(app), "_grilla");
+        VerificarEstilo("AuditoriaControl", () => new AuditoriaControl(app), "_grilla");
         VerificarEstilo("ElectronicaControl", () => new ElectronicaControl(app), "_grilla");
         VerificarEstilo("ContabilidadControl", () => new ContabilidadControl(app), "_grilla");
         VerificarEstilo("TesoreriaControl", () => new TesoreriaControl(app),

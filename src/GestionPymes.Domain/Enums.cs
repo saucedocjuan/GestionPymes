@@ -44,7 +44,9 @@ public enum Modulo
     Contabilidad,
     Tesoreria,
     Sucursales,
-    Actualizaciones
+    Actualizaciones,
+    // Permiso propio para el visor de auditoría; no se comparte con Usuarios.
+    Auditoria
 }
 
 public enum Accion
