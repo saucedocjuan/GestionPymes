@@ -6,6 +6,7 @@ namespace GestionPymes.Domain.Entities;
 public sealed class ComprobanteElectronico : Entity
 {
     public TipoComprobanteFE Tipo { get; set; } = TipoComprobanteFE.Factura;
+    public LetraComprobante Letra { get; set; } = LetraComprobante.A;
     public int? FacturaId { get; set; }
     public int? ComprobanteOrigenId { get; set; }
     public int PuntoVenta { get; set; } = 1;

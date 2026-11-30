@@ -22,7 +22,7 @@ void Verificar(string nombre, bool condicion)
 try
 {
     var aplicadas = MigradorEsquema.Aplicar(cadena);
-    Verificar("Migraciones iniciales disponibles", aplicadas.Count <= 10);
+    Verificar("Migraciones iniciales disponibles", aplicadas.Count <= 11);
 
     aplicadas = MigradorEsquema.Aplicar(cadena);
     Verificar("Migraciones idempotentes", aplicadas.Count == 0);
@@ -80,6 +80,16 @@ try
         using var secuencia = new NpgsqlCommand(
             "SELECT COUNT(*) FROM public.schema_migrations WHERE nombre='010_empresas_secuencia.sql'", conexion);
         Verificar("Migración de secuencia de empresas registrada", Convert.ToInt32(secuencia.ExecuteScalar()) == 1);
+
+        using var ola1 = new NpgsqlCommand(
+            "SELECT COUNT(*) FROM public.schema_migrations WHERE nombre='011_facturacion_ola1.sql'", conexion);
+        Verificar("Migración de facturación Ola 1 registrada", Convert.ToInt32(ola1.ExecuteScalar()) == 1);
+
+        using var columnasFacturacion = new NpgsqlCommand(
+            "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='public' "
+            + "AND ((table_name='facturas' AND column_name IN ('letra','condicion_pago')) "
+            + "OR (table_name='comprobantes_fe' AND column_name='letra'))", conexion);
+        Verificar("Columnas de letra y condición de pago", Convert.ToInt32(columnasFacturacion.ExecuteScalar()) == 3);
 
         using var empresas = new NpgsqlCommand(
             "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='public' " +

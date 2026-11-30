@@ -193,7 +193,7 @@ public sealed class AfipWsfeFacturador : IFacturadorElectronico
                 new XElement(ns + "feCabReq",
                     new XElement(ns + "CantReg", "1"),
                     new XElement(ns + "PtoVenta", comprobante.PuntoVenta.ToString(CultureInfo.InvariantCulture)),
-                    new XElement(ns + "CbteTipo", CodigoComprobante(comprobante.Tipo).ToString(CultureInfo.InvariantCulture))),
+                    new XElement(ns + "CbteTipo", ReglasFacturacion.CodigoAfip(comprobante.Letra, comprobante.Tipo).ToString(CultureInfo.InvariantCulture))),
                 new XElement(ns + "feDetReq", detalle)));
 
         return solicitud.ToString(SaveOptions.DisableFormatting);
@@ -266,14 +266,6 @@ public sealed class AfipWsfeFacturador : IFacturadorElectronico
     private static string Cadena(decimal valor) => valor.ToString("0.00", CultureInfo.InvariantCulture);
 
     private static string SoloDigitos(string valor) => new((valor ?? string.Empty).Where(char.IsDigit).ToArray());
-
-    private static int CodigoComprobante(TipoComprobanteFE tipo) => tipo switch
-    {
-        TipoComprobanteFE.Factura => 1,
-        TipoComprobanteFE.NotaDebito => 2,
-        TipoComprobanteFE.NotaCredito => 3,
-        _ => 1
-    };
 
     private static string? ValorLocal(XContainer contenedor, string nombre) => contenedor.Descendants()
         .FirstOrDefault(e => string.Equals(e.Name.LocalName, nombre, StringComparison.Ordinal))?.Value.Trim();

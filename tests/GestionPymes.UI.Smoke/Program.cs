@@ -172,6 +172,13 @@ try
         Verificar("E2E stock descontado por la factura", app.Productos.Obtener(producto.Id)!.Stock == 8m);
         if (factura == null) return;
 
+        var emision = app.Electronica.EmitirFactura(factura.Id);
+        var comprobante = app.Electronica.Listar().FirstOrDefault(c => c.FacturaId == factura.Id);
+        var matrizQr = QrComprobante.Matriz(comprobante?.QR);
+        Verificar("E2E factura electrónica con letra y QR imprimible",
+            emision.Exito && comprobante?.Letra == LetraComprobante.C
+            && matrizQr != null && matrizQr.Length > 0);
+
         using var cerrador = new CerradorMensajes("Facturación");
         using var contenedor = new Form { Size = new Size(1000, 700) };
         contenedor.Show();
@@ -245,6 +252,22 @@ try
         {
             try { File.Delete(rutaPdf); } catch (IOException) { }
             try { File.Delete(rutaXlsx); } catch (IOException) { }
+        }
+
+        string rutaFacturaPdf = Path.Combine(Path.GetTempPath(), "gp-smoke-" + Guid.NewGuid().ToString("N") + ".pdf");
+        try
+        {
+            using var impresor = new ImpresorFactura(factura, app.Configuracion.Obtener(), comprobante);
+            PdfSimple.Guardar(rutaFacturaPdf, factura.Numero, impresor.Lineas,
+                QrComprobante.Matriz(comprobante?.QR));
+            string contenido = Encoding.Latin1.GetString(File.ReadAllBytes(rutaFacturaPdf));
+            Verificar("E2E PDF de factura con letra y QR vectorial",
+                contenido.Contains(" re f", StringComparison.Ordinal)
+                && impresor.Lineas.Any(l => l.Contains("Factura C", StringComparison.Ordinal)));
+        }
+        finally
+        {
+            try { File.Delete(rutaFacturaPdf); } catch (IOException) { }
         }
     });
     hilo.SetApartmentState(ApartmentState.STA);

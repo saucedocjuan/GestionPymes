@@ -35,12 +35,24 @@ public sealed class FacturaService : ServicioBase
         // El lock se toma sólo después de validar: un pg_advisory_xact_lock queda
         // retenido hasta el commit/rollback y una salida anticipada bloquearía a
         // los demás usuarios hasta que esta unidad de trabajo se cerrara (P-01).
-        if (UoW.Clientes.Obtener(factura.ClienteId) == null)
+        var cliente = UoW.Clientes.Obtener(factura.ClienteId);
+        if (cliente == null)
             return Result.Fallo("Debe seleccionar un cliente válido.");
+        if (!CondicionesPago.Existe(factura.CondicionPago))
+            return Result.Fallo("La condición de pago seleccionada no es válida.");
         if (factura.Items.Count == 0)
             return Result.Fallo("La factura debe tener al menos un ítem.");
         if (factura.Fecha.Date > Reloj.Hoy)
             return Result.Fallo("No se puede emitir con fecha futura.");
+
+        // La letra es una consecuencia de la condición fiscal del cliente; no se
+        // confía al formulario. La numeración histórica no se modifica.
+        factura.Letra = ReglasFacturacion.LetraPara(cliente.CondicionIva);
+        factura.CondicionPago = CondicionesPago.Obtener(factura.CondicionPago).Codigo;
+        factura.Vencimiento = ReglasFacturacion.CalcularVencimiento(
+            factura.Fecha, factura.CondicionPago, factura.Vencimiento);
+        if (factura.Vencimiento.Value.Date < factura.Fecha.Date)
+            return Result.Fallo("El vencimiento no puede ser anterior a la fecha de la factura.");
 
         foreach (var item in factura.Items)
         {
@@ -168,6 +180,10 @@ public sealed class FacturaService : ServicioBase
         return Result.Ok();
     }
 
+    /// <summary>
+    /// Secuencia única por año. Se conserva el formato histórico aunque la
+    /// factura tenga letra A/B/C para no reescribir comprobantes existentes.
+    /// </summary>
     private string SiguienteNumero()
     {
         lock (CandadoNumeracion)

@@ -1,6 +1,7 @@
 using System.Drawing;
 using System.Globalization;
 using System.Windows.Forms;
+using GestionPymes.Domain;
 using GestionPymes.Domain.Entities;
 
 namespace GestionPymes.UI;
@@ -11,6 +12,8 @@ public sealed class FacturaEditor : Form
     private readonly ComboBox _cliente = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 280 };
     private readonly DateTimePicker _fecha = new() { Format = DateTimePickerFormat.Short, Width = 130 };
     private readonly TextBox _formaPago = new() { Text = "Efectivo", Width = 150 };
+    private readonly ComboBox _condicionPago = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 130 };
+    private readonly Label _letra = new() { AutoSize = true, Padding = new Padding(2, 10, 4, 0), Font = new Font("Segoe UI", 9, FontStyle.Bold) };
     private readonly TextBox _observaciones = new() { Width = 380 };
 
     private readonly ComboBox _producto = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 280 };
@@ -31,16 +34,22 @@ public sealed class FacturaEditor : Form
         Size = new Size(920, 680);
         MinimumSize = new Size(880, 620);
 
-        var cabecera = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 90, Padding = new Padding(12, 8, 12, 2), BackColor = Color.FromArgb(246, 248, 251) };
+        var cabecera = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 120, Padding = new Padding(12, 8, 12, 2), BackColor = Color.FromArgb(246, 248, 251) };
         cabecera.Controls.AddRange(new Control[]
         {
             Etiqueta("Cliente"), _cliente, Etiqueta("Fecha"), _fecha,
-            Etiqueta("Forma de pago"), _formaPago, Etiqueta("Observaciones"), _observaciones
+            Etiqueta("Forma de pago"), _formaPago, Etiqueta("Condición"), _condicionPago,
+            Etiqueta("Letra"), _letra, Etiqueta("Observaciones"), _observaciones
         });
         var clientes = _app.Clientes.Listar().Where(c => c.Activo).ToList();
         _cliente.DataSource = clientes;
         _cliente.DisplayMember = nameof(Cliente.RazonSocial);
         _cliente.ValueMember = nameof(Cliente.Id);
+        _cliente.SelectedIndexChanged += (_, _) => ActualizarLetra();
+        _condicionPago.DataSource = CondicionesPago.Todas;
+        _condicionPago.DisplayMember = nameof(CondicionPagoItem.Descripcion);
+        _condicionPago.ValueMember = nameof(CondicionPagoItem.Codigo);
+        ActualizarLetra();
 
         var entrada = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 62, Padding = new Padding(12, 4, 12, 2), BackColor = Color.White };
         entrada.Controls.AddRange(new Control[]
@@ -129,6 +138,12 @@ public sealed class FacturaEditor : Form
         Actualizar();
     }
 
+    private void ActualizarLetra()
+    {
+        var cliente = _cliente.SelectedItem as Cliente;
+        _letra.Text = ReglasFacturacion.LetraPara(cliente?.CondicionIva).ToString();
+    }
+
     private void Actualizar()
     {
         _items.Rows.Clear();
@@ -155,6 +170,8 @@ public sealed class FacturaEditor : Form
             ClienteNombre = _cliente.Text,
             Fecha = _fecha.Value,
             FormaPago = _formaPago.Text,
+            CondicionPago = _condicionPago.SelectedValue?.ToString() ?? "Contado",
+            Letra = Enum.Parse<LetraComprobante>(_letra.Text),
             Observaciones = _observaciones.Text
         };
         foreach (var linea in _lineas)

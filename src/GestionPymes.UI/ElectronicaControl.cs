@@ -110,6 +110,7 @@ public sealed class ElectronicaControl : UserControl
         {
             c.Id,
             Tipo = c.Tipo.ToString(),
+            Letra = c.Letra.ToString(),
             Numero = c.Numero.ToString(CultureInfo.InvariantCulture),
             c.Fecha,
             RazonSocial = string.IsNullOrWhiteSpace(c.RazonSocialCliente) ? "—" : c.RazonSocialCliente,

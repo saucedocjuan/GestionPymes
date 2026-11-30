@@ -16,6 +16,8 @@ public sealed class Factura : Entity
     public string FormaPago { get; set; } = "Efectivo";
     public string Observaciones { get; set; } = string.Empty;
     public DateTime? Vencimiento { get; set; }
+    public LetraComprobante Letra { get; set; } = LetraComprobante.A;
+    public string CondicionPago { get; set; } = "Contado";
     public MedioPago MedioPago { get; set; } = MedioPago.Efectivo;
     public EstadoElectronico Electronico { get; set; } = EstadoElectronico.NoRequerido;
     public List<FacturaItem> Items { get; set; } = new();

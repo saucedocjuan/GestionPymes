@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 
 namespace GestionPymes.UI.Impresion;
@@ -9,7 +10,8 @@ public static class PdfSimple
     private const int Ancho = 595;
     private const int Alto = 842;
 
-    public static void Guardar(string archivo, string titulo, IEnumerable<string> lineas)
+    public static void Guardar(string archivo, string titulo, IEnumerable<string> lineas,
+        bool[][]? qr = null)
     {
         var todas = lineas.Select(linea => Cortar(linea, 95)).ToList();
         if (todas.Count == 0) todas.Add(string.Empty);
@@ -40,6 +42,7 @@ public static class PdfSimple
             foreach (string linea in porPagina)
                 contenido.Append('(').Append(Escapar(linea)).Append(") Tj T*\n");
             contenido.Append("ET\n");
+            if (i == 0 && qr != null) contenido.Append(DibujarQr(qr));
             byte[] bytes = Bytes(contenido.ToString());
             objetos.Add(Bytes("<< /Length " + bytes.Length + " >>\nstream\n").Concat(bytes)
                 .Concat(Bytes("endstream")).ToArray());
@@ -63,6 +66,29 @@ public static class PdfSimple
             .Append("startxref\n").Append(inicioXref).Append("\n%%EOF\n");
         salida.Write(Bytes(xref.ToString()));
         salida.Flush();
+    }
+
+    /// <summary>Dibuja el QR como rectángulos PDF: no requiere imágenes ni streams binarios.</summary>
+    private static string DibujarQr(bool[][] matriz)
+    {
+        int n = matriz.Length;
+        if (n == 0) return string.Empty;
+        float modulo = 90f / (n + 4f);
+        float x = 470f + 2f * modulo;
+        float y = 50f + 2f * modulo;
+        var resultado = new StringBuilder("q 0 0 0 rg\n");
+        for (int fila = 0; fila < n; fila++)
+            for (int columna = 0; columna < matriz[fila].Length; columna++)
+                if (matriz[fila][columna])
+                    resultado.Append((x + columna * modulo).ToString("0.00", CultureInfo.InvariantCulture))
+                        .Append(' ')
+                        .Append((y + (n - 1 - fila) * modulo).ToString("0.00", CultureInfo.InvariantCulture))
+                        .Append(' ')
+                        .Append(modulo.ToString("0.00", CultureInfo.InvariantCulture))
+                        .Append(' ')
+                        .Append(modulo.ToString("0.00", CultureInfo.InvariantCulture))
+                        .Append(" re f\n");
+        return resultado.Append("Q\n").ToString();
     }
 
     private static byte[] Bytes(string texto) => Encoding.Latin1.GetBytes(texto);

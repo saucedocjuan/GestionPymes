@@ -85,7 +85,8 @@ public sealed class PostgresUnitOfWork : IUnitOfWork, IDisposable
 
         Facturas = new RepositorioSql<Factura>(_conexion, Tx, "facturas",
             new[] { "numero", "fecha", "cliente_id", "cliente_nombre", "subtotal", "descuento", "total_iva",
-                "total", "estado", "forma_pago", "observaciones", "vencimiento", "medio_pago", "electronico" },
+                "total", "estado", "forma_pago", "observaciones", "vencimiento", "medio_pago", "electronico",
+                "letra", "condicion_pago" },
             LeerFactura,
             EscribirFactura,
             SincronizarItemsFactura,
@@ -262,12 +263,13 @@ public sealed class PostgresUnitOfWork : IUnitOfWork, IDisposable
             });
 
         ComprobantesFE = new RepositorioSql<ComprobanteElectronico>(_conexion, Tx, "comprobantes_fe",
-            new[] { "tipo", "factura_id", "comprobante_origen_id", "punto_venta", "numero", "fecha",
+            new[] { "tipo", "letra", "factura_id", "comprobante_origen_id", "punto_venta", "numero", "fecha",
                 "documento_cliente", "cuit_cliente", "razon_social_cliente", "cuit_emisor", "importe", "total_iva",
                 "cae", "cae_fch_vto", "qr", "estado", "motivo", "request_json", "response_json" },
             l => new ComprobanteElectronico
             {
                 Id = l.Entero("id"), Tipo = Enum.Parse<TipoComprobanteFE>(l.Texto("tipo")),
+                Letra = Enum.Parse<LetraComprobante>(l.Texto("letra")),
                 FacturaId = l.EnteroNulo("factura_id"), ComprobanteOrigenId = l.EnteroNulo("comprobante_origen_id"),
                 PuntoVenta = l.Entero("punto_venta"), Numero = long.Parse(l.Texto("numero")), Fecha = l.Fecha("fecha"),
                 DocumentoCliente = l.Texto("documento_cliente"), CuitCliente = l.Texto("cuit_cliente"),
@@ -280,6 +282,7 @@ public sealed class PostgresUnitOfWork : IUnitOfWork, IDisposable
             (c, e) =>
             {
                 c.Parameters.AddWithValue("@tipo", e.Tipo.ToString());
+                c.Parameters.AddWithValue("@letra", e.Letra.ToString());
                 c.Parameters.AddWithValue("@factura_id", (object?)e.FacturaId ?? DBNull.Value);
                 c.Parameters.AddWithValue("@comprobante_origen_id", (object?)e.ComprobanteOrigenId ?? DBNull.Value);
                 c.Parameters.AddWithValue("@punto_venta", e.PuntoVenta);
@@ -562,7 +565,10 @@ public sealed class PostgresUnitOfWork : IUnitOfWork, IDisposable
             Subtotal = l.Numero("subtotal"), Descuento = l.Numero("descuento"), TotalIva = l.Numero("total_iva"),
             Total = l.Numero("total"), Estado = Enum.Parse<EstadoComprobante>(l.Texto("estado")),
             FormaPago = l.Texto("forma_pago"), Observaciones = l.Texto("observaciones"),
-            Vencimiento = l.FechaNula("vencimiento"), MedioPago = Enum.Parse<MedioPago>(l.Texto("medio_pago")),
+            Vencimiento = l.FechaNula("vencimiento"),
+            Letra = Enum.Parse<LetraComprobante>(l.Texto("letra")),
+            CondicionPago = l.Texto("condicion_pago"),
+            MedioPago = Enum.Parse<MedioPago>(l.Texto("medio_pago")),
             Electronico = Enum.Parse<EstadoElectronico>(l.Texto("electronico"))
         };
         return factura;
@@ -598,6 +604,8 @@ public sealed class PostgresUnitOfWork : IUnitOfWork, IDisposable
         c.Parameters.AddWithValue("@forma_pago", e.FormaPago);
         c.Parameters.AddWithValue("@observaciones", e.Observaciones);
         c.Parameters.AddWithValue("@vencimiento", (object?)e.Vencimiento ?? DBNull.Value);
+        c.Parameters.AddWithValue("@letra", e.Letra.ToString());
+        c.Parameters.AddWithValue("@condicion_pago", e.CondicionPago);
         c.Parameters.AddWithValue("@medio_pago", e.MedioPago.ToString());
         c.Parameters.AddWithValue("@electronico", e.Electronico.ToString());
     }

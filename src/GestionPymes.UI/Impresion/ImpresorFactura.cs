@@ -14,19 +14,22 @@ public sealed class ImpresorFactura : PrintDocument
     private readonly Brush _pincel = new SolidBrush(Color.Black);
     private int _linea;
     private readonly List<string> _lineas = new();
+    private readonly bool[][]? _qr;
 
     public IReadOnlyList<string> Lineas => _lineas;
 
-    public ImpresorFactura(Factura factura, EmpresaConfig? config = null)
+    public ImpresorFactura(Factura factura, EmpresaConfig? config = null,
+        ComprobanteElectronico? comprobante = null)
     {
         _factura = factura;
         _config = config ?? new EmpresaConfig();
+        _qr = QrComprobante.Matriz(comprobante?.QR);
         DocumentName = "Factura " + factura.Numero;
         DefaultPageSettings.PaperSize = new PaperSize("A4", 827, 1169);
         DefaultPageSettings.Margins = new Margins(40, 40, 40, 40);
         _lineas.Add(_config.Nombre.ToUpperInvariant());
         _lineas.Add(new string('=', 60));
-        _lineas.Add($"Factura N°: {factura.Numero}    Fecha: {factura.Fecha:dd/MM/yyyy}");
+        _lineas.Add($"Factura {factura.Letra} N°: {factura.Numero}    Fecha: {factura.Fecha:dd/MM/yyyy}");
         _lineas.Add($"Cliente: {factura.ClienteNombre}    Condición: {factura.Estado}");
         _lineas.Add(new string('-', 60));
         _lineas.Add($"{"Código",-14} {"Descripción",-22} {"Cant.",7} {"Precio",10} {"Subtotal",11}");
@@ -39,6 +42,10 @@ public sealed class ImpresorFactura : PrintDocument
         _lineas.Add($"{"IVA:",48} {factura.TotalIva,11:N2}");
         _lineas.Add($"{"TOTAL:",48} {factura.Total,11:N2}");
         _lineas.Add($"Forma de pago: {factura.FormaPago}");
+        _lineas.Add($"Condición de pago: {factura.CondicionPago}");
+        if (factura.Vencimiento.HasValue)
+            _lineas.Add($"Vencimiento: {factura.Vencimiento.Value:dd/MM/yyyy}");
+        if (_qr != null) _lineas.Add("QR AFIP: ver recuadro impreso.");
         if (!string.IsNullOrWhiteSpace(factura.Observaciones))
         {
             _lineas.Add("Observaciones:");
@@ -65,9 +72,24 @@ public sealed class ImpresorFactura : PrintDocument
             y += altoLinea;
         }
 
+        if (_qr != null && _linea >= _lineas.Count)
+            DibujarQr(g, area.Right - 90, area.Top, 88);
+
         g.DrawString($"Página {_linea} / {_lineas.Count} — {_factura.Numero}", _fuente, _pincel,
             area.Left, area.Bottom - 28);
         e.HasMorePages = _linea < _lineas.Count;
+    }
+
+    private void DibujarQr(Graphics g, float x, float y, float tamano)
+    {
+        int n = _qr!.Length;
+        float modulo = tamano / (n + 4f);
+        g.FillRectangle(Brushes.White, x, y, tamano, tamano);
+        for (int fila = 0; fila < n; fila++)
+            for (int columna = 0; columna < _qr[fila].Length; columna++)
+                if (_qr[fila][columna])
+                    g.FillRectangle(_pincel, x + modulo * (columna + 2), y + modulo * (fila + 2),
+                        modulo, modulo);
     }
 
     protected override void Dispose(bool disposing)
@@ -84,16 +106,18 @@ public sealed class ImpresorFactura : PrintDocument
     private static string Cortar(string texto, int maximo) =>
         texto.Length <= maximo ? texto : texto[..maximo];
 
-    public static void VistaPrevia(Factura factura, EmpresaConfig? config = null)
+    public static void VistaPrevia(Factura factura, EmpresaConfig? config = null,
+        ComprobanteElectronico? comprobante = null)
     {
-        using var documento = new ImpresorFactura(factura, config);
+        using var documento = new ImpresorFactura(factura, config, comprobante);
         using var dialogo = new PrintPreviewDialog { Document = documento, WindowState = FormWindowState.Maximized };
         dialogo.ShowDialog();
     }
 
-    public static void Imprimir(Factura factura, EmpresaConfig? config = null)
+    public static void Imprimir(Factura factura, EmpresaConfig? config = null,
+        ComprobanteElectronico? comprobante = null)
     {
-        using var documento = new ImpresorFactura(factura, config);
+        using var documento = new ImpresorFactura(factura, config, comprobante);
         documento.Print();
     }
 }

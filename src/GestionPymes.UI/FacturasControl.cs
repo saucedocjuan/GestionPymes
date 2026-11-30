@@ -42,7 +42,7 @@ public sealed class FacturasControl : UserControl
         {
             var factura = Seleccionada();
             if (factura == null) return;
-            ImpresorFactura.VistaPrevia(factura, _app.Configuracion.Obtener());
+            ImpresorFactura.VistaPrevia(factura, _app.Configuracion.Obtener(), ComprobanteDe(factura));
         };
         _pdf.Click += (_, _) => GuardarPdf();
 
@@ -84,7 +84,8 @@ public sealed class FacturasControl : UserControl
     {
         _grilla.DataSource = null;
         _grilla.DataSource = _app.Facturas.Listar(_desde.Value, _hasta.Value, _filtro.Text)
-            .Select(f => new { f.Id, f.Numero, f.Fecha, Cliente = f.ClienteNombre, f.Subtotal, f.TotalIva, f.Total, Estado = f.Estado.ToString(), f.FormaPago }).ToList();
+            .Select(f => new { f.Id, Letra = f.Letra.ToString(), f.Numero, f.Fecha, Cliente = f.ClienteNombre,
+                f.Subtotal, f.TotalIva, f.Total, Estado = f.Estado.ToString(), f.FormaPago, f.CondicionPago }).ToList();
         // La fila visible es una proyección anónima; buscamos la entidad por Id.
         _gridIds = _app.Facturas.Listar(_desde.Value, _hasta.Value, _filtro.Text).ToDictionary(f => f.Id);
     }
@@ -96,6 +97,12 @@ public sealed class FacturasControl : UserControl
         if (_grilla.CurrentRow?.Cells["Id"]?.Value is not int id) return null;
         return _gridIds.TryGetValue(id, out var factura) ? factura : null;
     }
+
+    private ComprobanteElectronico? ComprobanteDe(Factura factura) => _app.Electronica.Listar()
+        .Where(c => c.FacturaId == factura.Id && c.Tipo == TipoComprobanteFE.Factura
+            && c.Estado != EstadoElectronico.Rechazado && !string.IsNullOrWhiteSpace(c.QR))
+        .OrderByDescending(c => c.Id)
+        .FirstOrDefault();
 
     private void Nueva()
     {
@@ -116,8 +123,10 @@ public sealed class FacturasControl : UserControl
         if (dialogo.ShowDialog() != DialogResult.OK) return;
         try
         {
-            using var impresor = new ImpresorFactura(factura, _app.Configuracion.Obtener());
-            PdfSimple.Guardar(dialogo.FileName, factura.Numero, impresor.Lineas);
+            var comprobante = ComprobanteDe(factura);
+            using var impresor = new ImpresorFactura(factura, _app.Configuracion.Obtener(), comprobante);
+            PdfSimple.Guardar(dialogo.FileName, factura.Numero, impresor.Lineas,
+                QrComprobante.Matriz(comprobante?.QR));
             if (MessageBox.Show("PDF generado. ¿Abrirlo?", "Facturación", MessageBoxButtons.YesNo,
                     MessageBoxIcon.Information) == DialogResult.Yes)
                 Process.Start(new ProcessStartInfo(dialogo.FileName) { UseShellExecute = true });

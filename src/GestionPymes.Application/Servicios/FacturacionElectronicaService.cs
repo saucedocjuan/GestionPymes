@@ -97,7 +97,7 @@ public sealed class FacturacionElectronicaService : ServicioBase
             fecha = c.Fecha.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
             cuit = c.CuitEmisor,
             puntoVta = c.PuntoVenta,
-            tipo = CodigoAfip(c.Tipo),
+            tipo = ReglasFacturacion.CodigoAfip(c.Letra, c.Tipo),
             nro = c.Numero,
             importe = Math.Round(c.Importe, 2, MidpointRounding.AwayFromZero),
             cuitDoc = string.IsNullOrWhiteSpace(c.DocumentoCliente) ? c.CuitCliente : c.DocumentoCliente
@@ -118,6 +118,7 @@ public sealed class FacturacionElectronicaService : ServicioBase
         var comprobante = new ComprobanteElectronico
         {
             Tipo = tipo,
+            Letra = factura.Letra,
             FacturaId = factura.Id,
             PuntoVenta = puntoVenta,
             Numero = SiguienteNumero(puntoVenta),
@@ -146,6 +147,7 @@ public sealed class FacturacionElectronicaService : ServicioBase
         comprobante.RequestJson = JsonSerializer.Serialize(new
         {
             tipo = comprobante.Tipo.ToString(),
+            letra = comprobante.Letra.ToString(),
             puntoVenta = comprobante.PuntoVenta,
             numero = comprobante.Numero,
             fecha = comprobante.Fecha.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
@@ -212,11 +214,4 @@ public sealed class FacturacionElectronicaService : ServicioBase
         }
     }
 
-    private static int CodigoAfip(TipoComprobanteFE tipo) => tipo switch
-    {
-        TipoComprobanteFE.Factura => 1,
-        TipoComprobanteFE.NotaDebito => 2,
-        TipoComprobanteFE.NotaCredito => 3,
-        _ => 1
-    };
 }

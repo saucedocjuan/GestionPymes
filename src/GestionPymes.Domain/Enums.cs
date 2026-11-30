@@ -82,6 +82,14 @@ public enum EstadoElectronico
     Rechazado
 }
 
+/// <summary>Letra de factura según la condición fiscal del cliente (AFIP RG 1361).</summary>
+public enum LetraComprobante
+{
+    A,
+    B,
+    C
+}
+
 public enum MedioPago
 {
     Efectivo,
