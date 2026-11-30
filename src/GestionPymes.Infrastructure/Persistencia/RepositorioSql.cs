@@ -92,6 +92,35 @@ internal sealed class RepositorioSql<T> : IRepository<T> where T : Entity, new()
         return resultados;
     }
 
+    public Pagina<T> ListarPaginado(int numeroPagina = 1, int tamanoPagina = 50)
+    {
+        int numero = Math.Max(numeroPagina, 1);
+        int tamano = Math.Clamp(tamanoPagina, 1, 500);
+        string filtro = _porEmpresa ? " WHERE " + _condicionEmpresa : string.Empty;
+
+        using var conteo = new NpgsqlCommand(
+            $"SELECT COUNT(*) FROM public.{_tabla}{filtro}", _conexion, _transaccion());
+        ParametroEmpresa(conteo);
+        int total = Convert.ToInt32(conteo.ExecuteScalar());
+
+        using var comando = new NpgsqlCommand(
+            $"SELECT * FROM public.{_tabla}{filtro} ORDER BY id LIMIT @limite OFFSET @desplazamiento",
+            _conexion, _transaccion());
+        ParametroEmpresa(comando);
+        comando.Parameters.AddWithValue("@limite", tamano);
+        comando.Parameters.AddWithValue("@desplazamiento", (numero - 1) * tamano);
+        var resultados = new List<T>();
+        using (var lector = comando.ExecuteReader())
+            while (lector.Read())
+            {
+                var entidad = _leer(lector);
+                if (_porEmpresa) entidad.EmpresaId = lector.Entero("empresa_id");
+                resultados.Add(entidad);
+            }
+        foreach (var entidad in resultados) _despuesDeLeer?.Invoke(_conexion, _transaccion(), entidad);
+        return new Pagina<T>(resultados, numero, tamano, total);
+    }
+
     public T Agregar(T entidad)
     {
         var columnas = _porEmpresa ? _columnas.Append(_filtroEmpresa).ToArray() : _columnas;

@@ -158,6 +158,32 @@ app.MapGet("/api/sync/pull", (HttpContext solicitud, string? sucursal, string? d
     }
 }).RequireRateLimiting("por-ip");
 
+// OLA-0: paginación en servidor. Nunca se devuelve la tabla completa.
+app.MapGet("/api/productos", (HttpContext solicitud, int? pagina, int? tamano) =>
+{
+    ContextoEmpresa.Id = EmpresaDeLaPeticion(solicitud, null);
+    var cadena = Environment.GetEnvironmentVariable("GESTIONPYMES_DB");
+    if (string.IsNullOrWhiteSpace(cadena)) return SinBase();
+    try
+    {
+        using var uow = new PostgresUnitOfWork(cadena);
+        var resultado = uow.Productos.ListarPaginado(pagina ?? 1, tamano ?? 50);
+        return Results.Json(new
+        {
+            pagina = resultado.NumeroPagina,
+            tamano = resultado.TamanoPagina,
+            total = resultado.Total,
+            paginas = resultado.TotalPaginas,
+            productos = resultado.Items.Select(MapProductoDto).ToList()
+        }, opcionesJson);
+    }
+    catch (Exception ex)
+    {
+        app.Logger.LogError(ex, "Error al paginar productos.");
+        return ErrorServidor("No se pudieron leer los productos.");
+    }
+}).RequireRateLimiting("por-ip");
+
 app.MapPost("/api/sync/push", async (HttpContext context) =>
 {
     var cadena = Environment.GetEnvironmentVariable("GESTIONPYMES_DB");

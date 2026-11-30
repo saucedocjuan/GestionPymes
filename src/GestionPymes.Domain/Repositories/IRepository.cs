@@ -10,6 +10,11 @@ public interface IRepository<T> where T : Entity
     T? ObtenerBloqueado(int id) => Obtener(id);
 
     IReadOnlyList<T> Listar();
+
+    /// <summary>Paginación en servidor. Las implementaciones con BD aplican LIMIT/OFFSET.</summary>
+    Pagina<T> ListarPaginado(int numeroPagina = 1, int tamanoPagina = 50) =>
+        Pagina<T>.Crear(Listar(), numeroPagina, tamanoPagina);
+
     T Agregar(T entidad);
     void Actualizar(T entidad);
     void Eliminar(int id);

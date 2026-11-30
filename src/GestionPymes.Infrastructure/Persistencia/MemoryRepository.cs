@@ -26,6 +26,16 @@ internal sealed class MemoryRepository<T> : IRepository<T> where T : Entity
 
     public IReadOnlyList<T> Listar() => _elementos.Where(Visible).Select(Clonar).ToList();
 
+    public Pagina<T> ListarPaginado(int numeroPagina = 1, int tamanoPagina = 50)
+    {
+        int numero = Math.Max(numeroPagina, 1);
+        int tamano = Math.Clamp(tamanoPagina, 1, 500);
+        var visibles = _elementos.Where(Visible).ToList();
+        return new Pagina<T>(
+            visibles.Skip((numero - 1) * tamano).Take(tamano).Select(Clonar).ToList(),
+            numero, tamano, visibles.Count);
+    }
+
     /// <summary>Solo para persistir el snapshot completo; el negocio nunca lo usa.</summary>
     internal IReadOnlyList<T> ListarTodos() => _elementos.Select(Clonar).ToList();
 

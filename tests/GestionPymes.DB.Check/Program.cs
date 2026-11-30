@@ -381,6 +381,12 @@ try
     IPasswordHasher hasher = new PasswordHasher();
     var app = new ServiciosAppAdapter(uow, sesion, reloj, hasher);
 
+    var paginaProductos = uow.Productos.ListarPaginado(1, 5);
+    Verificar("Paginación en servidor PostgreSQL",
+        paginaProductos.Items.Count <= 5
+        && paginaProductos.Total == uow.Productos.Listar().Count
+        && paginaProductos.NumeroPagina == 1);
+
     // Dejar la cuenta inicial en su estado conocido para que el check sea repetible.
     var (saltSemilla, hashSemilla) = hasher.Crear("Admin1234!");
     using (var conexion = new NpgsqlConnection(cadena))
