@@ -21,4 +21,7 @@ public sealed class EmpresaConfig : Entity
     public bool ElectronicoModoSimulado { get; set; } = true;
     public string CertificadoPath { get; set; } = string.Empty;
     public string CuitFacturador { get; set; } = string.Empty;
+
+    /// <summary>Nombres de módulos activos separados por comas. Vacío = todos.</summary>
+    public string ModulosActivos { get; set; } = string.Empty;
 }

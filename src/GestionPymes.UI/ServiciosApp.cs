@@ -1,4 +1,5 @@
 using GestionPymes.Application.Abstractions;
+using GestionPymes.Application.Authorization;
 using GestionPymes.Application.Servicios;
 using GestionPymes.Domain.Entities;
 using GestionPymes.Domain.Repositories;
@@ -51,6 +52,7 @@ public sealed class ServiciosApp
         Usuarios = new UsuarioService(uow, sesion, reloj, hasher);
         Auditoria = new AuditoriaService(uow, sesion, reloj);
         Configuracion = new ConfiguracionService(uow, sesion, reloj);
+        Permisos.ConfigurarModulosActivos(Configuracion.LeerModulosActivos());
 
         var simulado = new FacturadorSimulado();
         var real = new AfipWsfeFacturador();

@@ -1,4 +1,5 @@
 using GestionPymes.Application.Abstractions;
+using GestionPymes.Application.Authorization;
 using GestionPymes.Domain;
 using GestionPymes.Domain.Entities;
 using GestionPymes.Domain.Repositories;
@@ -15,6 +16,10 @@ public sealed class ConfiguracionService : ServicioBase
         if (!Autorizar(Modulo.Configuracion, Accion.Leer)) return new EmpresaConfig();
         return UoW.Empresa.Listar().FirstOrDefault() ?? new EmpresaConfig();
     }
+
+    /// <summary>Lectura interna para aplicar la activación al iniciar, sin exigir permiso de configuración.</summary>
+    public string LeerModulosActivos() =>
+        UoW.Empresa.Listar().FirstOrDefault()?.ModulosActivos ?? string.Empty;
 
     public Result Guardar(EmpresaConfig config)
     {
@@ -35,6 +40,7 @@ public sealed class ConfiguracionService : ServicioBase
         }
         Auditar(Modulo.Configuracion, Accion.Editar, "EmpresaConfig", config.Id, config.Nombre);
         UoW.GuardarCambios();
+        Permisos.ConfigurarModulosActivos(config.ModulosActivos);
         return Result.Ok();
     }
 }

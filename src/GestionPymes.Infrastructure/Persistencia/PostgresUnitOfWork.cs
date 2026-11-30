@@ -191,7 +191,7 @@ public sealed class PostgresUnitOfWork : IUnitOfWork, IDisposable
             new[] { "nombre", "cuit", "direccion", "telefono", "email", "simbolo_moneda", "alicuota_iva",
                 "punto_venta", "cuenta_ventas", "cuenta_compras", "cuenta_iva", "cuenta_caja",
                 "dias_vencimiento", "electronico_activo", "electronico_modo_simulado",
-                "certificado_path", "cuit_facturador" },
+                "certificado_path", "cuit_facturador", "modulos_activos" },
             l => new EmpresaConfig
             {
                 Id = l.Entero("id"), Nombre = l.Texto("nombre"), Cuit = l.Texto("cuit"),
@@ -202,7 +202,8 @@ public sealed class PostgresUnitOfWork : IUnitOfWork, IDisposable
                 CuentaCaja = l.Texto("cuenta_caja"), DiasVencimiento = l.Entero("dias_vencimiento"),
                 ElectronicoActivo = l.Booleano("electronico_activo"),
                 ElectronicoModoSimulado = l.Booleano("electronico_modo_simulado"),
-                CertificadoPath = l.Texto("certificado_path"), CuitFacturador = l.Texto("cuit_facturador")
+                CertificadoPath = l.Texto("certificado_path"), CuitFacturador = l.Texto("cuit_facturador"),
+                ModulosActivos = l.Texto("modulos_activos")
             },
             (c, e) =>
             {
@@ -223,6 +224,7 @@ public sealed class PostgresUnitOfWork : IUnitOfWork, IDisposable
                 c.Parameters.AddWithValue("@electronico_modo_simulado", e.ElectronicoModoSimulado);
                 c.Parameters.AddWithValue("@certificado_path", e.CertificadoPath);
                 c.Parameters.AddWithValue("@cuit_facturador", e.CuitFacturador);
+                c.Parameters.AddWithValue("@modulos_activos", e.ModulosActivos ?? string.Empty);
             });
 
         Auditoria = new RepositorioSql<Auditoria>(_conexion, Tx, "auditoria",

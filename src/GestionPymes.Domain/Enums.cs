@@ -46,7 +46,12 @@ public enum Modulo
     Sucursales,
     Actualizaciones,
     // Permiso propio para el visor de auditoría; no se comparte con Usuarios.
-    Auditoria
+    Auditoria,
+    // Claves de activación independientes para los menús que antes compartían
+    // permiso con Facturación y Reportes. Las acciones siguen autorizándose
+    // con los módulos de negocio correspondientes.
+    Electronica,
+    ReportesAvanzados
 }
 
 public enum Accion

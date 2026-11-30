@@ -44,11 +44,11 @@ public sealed class FormPrincipal : Form
         AgregarMenu(menu, "Auditoría", Modulo.Auditoria, () => new AuditoriaControl(_app));
         AgregarMenu(menu, "Configuración", Modulo.Configuracion, () => new ConfiguracionControl(_app));
         menu.Items.Add(new ToolStripSeparator());
-        AgregarMenu(menu, "Fact. electrónica", Modulo.Facturacion, () => new ElectronicaControl(_app));
+        AgregarMenu(menu, "Fact. electrónica", Modulo.Electronica, () => new ElectronicaControl(_app));
         AgregarMenu(menu, "Contabilidad", Modulo.Contabilidad, () => new ContabilidadControl(_app));
         AgregarMenu(menu, "Tesorería", Modulo.Tesoreria, () => new TesoreriaControl(_app));
         AgregarMenu(menu, "Sucursales", Modulo.Sucursales, () => new SucursalesControl(_app));
-        AgregarMenu(menu, "Reportes avanzados", Modulo.Reportes, () => new ReportesAvanzadosControl(_app));
+        AgregarMenu(menu, "Reportes avanzados", Modulo.ReportesAvanzados, () => new ReportesAvanzadosControl(_app));
 
         var sistema = new ToolStripMenuItem("Sistema");
         var respaldar = new ToolStripMenuItem("Respaldar ahora");
@@ -170,6 +170,8 @@ public sealed class FormPrincipal : Form
 
     private void AgregarMenu(MenuStrip menu, string texto, Modulo modulo, Func<UserControl> fabrica)
     {
+        // PER-04: un módulo desactivado ni aparece ni se puede invocar.
+        if (!Permisos.ModuloActivo(modulo)) return;
         var item = new ToolStripMenuItem(texto);
         item.Click += (_, _) =>
         {

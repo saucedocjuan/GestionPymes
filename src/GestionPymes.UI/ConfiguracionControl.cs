@@ -12,6 +12,7 @@ public sealed class ConfiguracionControl : UserControl
 {
     private readonly ServiciosApp _app;
     private readonly Dictionary<string, TextBox> _campos = new();
+    private readonly Dictionary<Modulo, CheckBox> _modulos = new();
     private readonly CheckBox _electronicoActivo = new() { Text = "Facturación electrónica activa", Dock = DockStyle.Fill };
     private readonly CheckBox _electronicoSimulado = new() { Text = "Modo simulado (CAE NO válido ante AFIP)", Dock = DockStyle.Fill };
 
@@ -57,7 +58,30 @@ public sealed class ConfiguracionControl : UserControl
         tabla.Controls.Add(new Label { Text = "Modo", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, nombres.Length + 1);
         tabla.Controls.Add(_electronicoSimulado, 1, nombres.Length + 1);
 
-        int y = tabla.Height + 12;
+        var activos = string.IsNullOrWhiteSpace(config.ModulosActivos)
+            ? new HashSet<Modulo>(Enum.GetValues<Modulo>())
+            : config.ModulosActivos.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Where(s => Enum.TryParse<Modulo>(s, ignoreCase: true, out _))
+                .Select(s => Enum.Parse<Modulo>(s, ignoreCase: true)).ToHashSet();
+        var panelModulos = new GroupBox
+        {
+            Text = "Módulos activos", Dock = DockStyle.Top, Height = 86,
+            Padding = new Padding(8, 4, 8, 4)
+        };
+        var filaModulos = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoScroll = true, WrapContents = true };
+        foreach (var modulo in Permisos.ModulosOpcionales)
+        {
+            var casilla = new CheckBox
+            {
+                Text = Permisos.EtiquetaModulo(modulo), Checked = activos.Contains(modulo),
+                AutoSize = true, Margin = new Padding(8, 2, 8, 2)
+            };
+            _modulos[modulo] = casilla;
+            filaModulos.Controls.Add(casilla);
+        }
+        panelModulos.Controls.Add(filaModulos);
+
+        int y = tabla.Height + panelModulos.Height + 12;
         var guardar = new Button { Text = "Guardar", Width = 120, Height = 32, Location = new Point(14, y), BackColor = Color.FromArgb(35, 90, 160), ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
         guardar.FlatAppearance.BorderSize = 0;
         guardar.Click += (_, _) => Guardar();
@@ -104,6 +128,7 @@ public sealed class ConfiguracionControl : UserControl
         Controls.Add(baseDatos);
         Controls.Add(guardar);
         Controls.Add(tabla);
+        Controls.Add(panelModulos);
         Controls.Add(titulo);
     }
 
@@ -157,6 +182,10 @@ public sealed class ConfiguracionControl : UserControl
         config.CuitFacturador = _campos["CuitFacturador"].Text.Trim();
         config.ElectronicoActivo = _electronicoActivo.Checked;
         config.ElectronicoModoSimulado = _electronicoSimulado.Checked;
+        config.ModulosActivos = string.Join(",", Enum.GetValues<Modulo>()
+            .Where(m => !Permisos.EsModuloOpcional(m)
+                || (_modulos.TryGetValue(m, out var casilla) && casilla.Checked))
+            .Select(m => m.ToString()));
         if (!decimal.TryParse(_campos["AlicuotaIva"].Text, out decimal alicuota))
         {
             MessageBox.Show("La alícuota debe ser un número.", "Configuración", MessageBoxButtons.OK, MessageBoxIcon.Warning);

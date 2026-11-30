@@ -21,7 +21,7 @@ void Verificar(string nombre, bool condicion)
 try
 {
     var aplicadas = MigradorEsquema.Aplicar(cadena);
-    Verificar("Migraciones iniciales disponibles", aplicadas.Count <= 7);
+    Verificar("Migraciones iniciales disponibles", aplicadas.Count <= 8);
 
     aplicadas = MigradorEsquema.Aplicar(cadena);
     Verificar("Migraciones idempotentes", aplicadas.Count == 0);
@@ -66,6 +66,11 @@ try
             "trg_auditoria_no_update", "trg_auditoria_no_delete"
         });
         Verificar("Triggers de auditoría inmutable", Convert.ToInt32(triggersAuditoria.ExecuteScalar()) == 2);
+
+        using var moduloActivos = new NpgsqlCommand(
+            "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='public' " +
+            "AND table_name='empresa_config' AND column_name='modulos_activos'", conexion);
+        Verificar("Columna de módulos activos", Convert.ToInt32(moduloActivos.ExecuteScalar()) == 1);
 
         using var indicesNormalizados = new NpgsqlCommand(
             "SELECT COUNT(*) FROM pg_indexes WHERE schemaname='public' AND indexname=ANY(@nombres)", conexion);
