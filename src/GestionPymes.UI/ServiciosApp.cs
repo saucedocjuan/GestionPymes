@@ -25,6 +25,7 @@ public sealed class ServiciosApp
     public ReportesService Reportes { get; }
     public BusquedaGlobalService Busqueda { get; }
     public ExportacionService Exportacion { get; }
+    public ImportacionService Importacion { get; }
     public UsuarioService Usuarios { get; }
     public AuditoriaService Auditoria { get; }
     public ConfiguracionService Configuracion { get; }
@@ -54,6 +55,7 @@ public sealed class ServiciosApp
         Reportes = new ReportesService(uow, sesion, reloj);
         Busqueda = new BusquedaGlobalService(uow, sesion, reloj);
         Exportacion = new ExportacionService(uow, sesion, reloj);
+        Importacion = new ImportacionService(uow, sesion, reloj, Clientes, Proveedores, Productos);
         Usuarios = new UsuarioService(uow, sesion, reloj, hasher);
         Auditoria = new AuditoriaService(uow, sesion, reloj);
         Configuracion = new ConfiguracionService(uow, sesion, reloj);

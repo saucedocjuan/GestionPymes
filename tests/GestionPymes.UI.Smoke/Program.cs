@@ -61,6 +61,7 @@ try
         Probar("ReportesControl", () => new ReportesControl(app));
         Probar("BusquedaGlobalControl", () => new BusquedaGlobalControl(app));
         Probar("ExportacionControl", () => new ExportacionControl(app));
+        Probar("ImportacionControl", () => new ImportacionControl(app));
         Probar("UsuariosControl", () => new UsuariosControl(app));
         Probar("AuditoriaControl", () => new AuditoriaControl(app));
         Probar("ConfiguracionControl", () => new ConfiguracionControl(app));
@@ -202,6 +203,27 @@ try
         boton(clave, "Guardar contraseña").PerformClick();
         Verificar("E2E cambio de contraseña desde FormCambiarClave",
             app.Auth.Iniciar("admin", "Nueva12345!") && !app.Auth.Iniciar("admin", "Admin1234!"));
+
+        string rutaImport = Path.Combine(Path.GetTempPath(), "gp-smoke-" + Guid.NewGuid().ToString("N") + ".xlsx");
+        try
+        {
+            XlsxSimple.Guardar(rutaImport, "Clientes", new List<IReadOnlyList<object?>>
+            {
+                new object?[] { "Razón social", "Documento" },
+                new object?[] { "Cliente importado XLSX", "20-99999999-9" }
+            });
+            using var importacionUi = new ImportacionControl(app);
+            importacionUi.Show();
+            Escribir((Control)Campo(importacionUi, "_ruta"), rutaImport);
+            boton(importacionUi, "Vista previa").PerformClick();
+            boton(importacionUi, "Importar").PerformClick();
+            Verificar("E2E importación de XLSX desde la UI",
+                app.Clientes.Listar().Any(c => c.RazonSocial == "Cliente importado XLSX"));
+        }
+        finally
+        {
+            try { File.Delete(rutaImport); } catch (IOException) { }
+        }
 
         string rutaPdf = Path.Combine(Path.GetTempPath(), "gp-smoke-" + Guid.NewGuid().ToString("N") + ".pdf");
         string rutaXlsx = Path.Combine(Path.GetTempPath(), "gp-smoke-" + Guid.NewGuid().ToString("N") + ".xlsx");

@@ -41,6 +41,7 @@ public sealed class FormPrincipal : Form
         AgregarMenu(menu, "Reportes", Modulo.Reportes, () => new ReportesControl(_app));
         AgregarMenu(menu, "Buscar", Modulo.Reportes, () => new BusquedaGlobalControl(_app));
         AgregarMenu(menu, "Exportar", Modulo.Reportes, () => new ExportacionControl(_app));
+        AgregarMenu(menu, "Importar", Modulo.Clientes, () => new ImportacionControl(_app));
         menu.Items.Add(new ToolStripSeparator());
         AgregarMenu(menu, "Usuarios", Modulo.Usuarios, () => new UsuariosControl(_app));
         AgregarMenu(menu, "Auditoría", Modulo.Auditoria, () => new AuditoriaControl(_app));
