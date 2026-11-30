@@ -12,13 +12,14 @@ de `src/`, migraciones SQL, tests y documentación. Estado verificado por archiv
 
 ## Resumen ejecutivo
 
-94 requisitos relevados: **33 OK (35%)**, **32 PARCIAL (34%)**, **29 NO (31%)**.
+94 requisitos relevados: **34 OK (36%)**, **31 PARCIAL (33%)**, **29 NO (31%)**.
 Es un conteo de ítems de la especificación, no de tests ni de líneas de código.
-Estado actualizado al cuarto cierre de la Ola 1: letras A/B/C, QR impreso,
+Estado actualizado al quinto cierre de la Ola 1: letras A/B/C, QR impreso,
 condiciones de pago, el ciclo presupuesto → pedido → factura → remito, la venta
-de mostrador con lector y ticket, el límite de crédito y la antigüedad de deuda
-quedaron implementados y verificados; el detalle está en `docs/OLA1_PROGRESO.md`
-y el de la base transversal en `docs/OLA0_PROGRESO.md`.
+de mostrador con lector y ticket, el límite de crédito, la antigüedad de deuda y
+la toma de inventario con conteo físico quedaron implementados y verificados; el
+detalle está en `docs/OLA1_PROGRESO.md` y el de la base transversal en
+`docs/OLA0_PROGRESO.md`.
 
 La base transversal —la que el usuario marcó como "todo lo demás depende de esto"— pasó
 de 4 a 12 de 14 ítems completos. Siguen abiertos el borrado físico de algunos
@@ -122,7 +123,7 @@ Las brechas restantes son funcionales (Olas 1 a 3), no de infraestructura.
 | Movimientos con trazabilidad completa | **PARCIAL** | `Movimientos.cs:5-18`; `ServicioBase.cs:39-50`; `InventarioService.cs:161-164` | Fecha, tipo, antes/después, motivo, documento, depósito, lote, usuario y auditoría; sin `ComprobanteId` tipado ni consumo de lote. |
 | Stock mínimo, máximo y alertas | **PARCIAL** | `Producto.cs:13-14`; `ProductoService.cs:12-21`; `EstiloGrilla.cs:147-155` | Mínimo, reporte de stock bajo y alerta visual; no existe máximo. |
 | Ajustes con motivo y permiso | **OK** | `InventarioService.cs:23-45`; `Permisos.cs:27-38`; `Enums.cs:17-22` | Registra `Ajuste` con motivo/documento y exige `Inventario/Crear`. |
-| Toma de inventario con conteo físico | **NO** | `IUnitOfWork.cs:7-29`; `ReglasNegocioTests.cs:215` | "Conteo físico" es sólo texto de motivo; sin conteo por producto/depósito ni diferencias. |
+| Toma de inventario con conteo físico | **OK** | `Application/Servicios/InventarioService.cs`; `UI/TomaInventarioControl.cs`; `tests/GestionPymes.Tests/TomaInventarioTests.cs` | Conteo por producto y depósito con diferencias, ajustes en una sola transacción y corrección del stock global. Repetir el conteo no genera movimientos nuevos; exige `Inventario/Crear`. |
 | Depósitos y transferencias | **OK** | `Operaciones.cs:5-10`; `InventarioService.cs:51-99`; `InventarioControl.cs:37-42` | Alta, transferencia con dos movimientos y stock por depósito. |
 | Variantes y unidades de medida con conversión | **NO** | `Producto.cs:7-16`; `001_inicial.sql:32-45` | `Unidad` es texto libre; sin variantes ni conversiones. |
 | Combos/kits | **NO** | `Factura.cs:24-35`; `IUnitOfWork.cs:7-29` | Ítems planos; sin composición ni desglose. |

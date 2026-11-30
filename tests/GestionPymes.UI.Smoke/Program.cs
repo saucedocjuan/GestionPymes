@@ -55,6 +55,7 @@ try
         Probar("CrudControl<Proveedor>", () => CrudControl<Proveedor>.ParaProveedores(app));
         Probar("CrudControl<Producto>", () => CrudControl<Producto>.ParaProductos(app));
         Probar("InventarioControl", () => new InventarioControl(app));
+        Probar("TomaInventarioControl", () => new TomaInventarioControl(app));
         Probar("FacturasControl", () => new FacturasControl(app));
         Probar("DocumentosControl", () => new DocumentosControl(app));
         Probar("MostradorControl", () => new MostradorControl(app));
@@ -102,6 +103,7 @@ try
         VerificarEstilo("MostradorControl", () => new MostradorControl(app), "_grilla");
         VerificarEstilo("ComprasControl", () => new ComprasControl(app), "_grilla");
         VerificarEstilo("InventarioControl", () => new InventarioControl(app), "_grilla");
+        VerificarEstilo("TomaInventarioControl", () => new TomaInventarioControl(app), "_grilla");
         VerificarEstilo("CuentasControl", () => new CuentasControl(app), "_grilla", "_vencimientos", "_antiguedad");
         VerificarEstilo("UsuariosControl", () => new UsuariosControl(app), "_grilla");
         VerificarEstilo("AuditoriaControl", () => new AuditoriaControl(app), "_grilla");
@@ -378,6 +380,26 @@ try
             cuentasUi.CreateControl();
             var grillaAntiguedad = (DataGridView)Campo(cuentasUi, "_antiguedad");
             Verificar("E2E antigüedad de deuda desde CuentasControl", grillaAntiguedad.Rows.Count > 0);
+        }
+
+        using (var cerradorInventario = new CerradorMensajes("Inventario"))
+        {
+            using var tomaUi = new TomaInventarioControl(app);
+            tomaUi.Show();
+            ((ComboBox)Campo(tomaUi, "_deposito")).SelectedIndex = 0;
+            var selectorProducto = (ComboBox)Campo(tomaUi, "_producto");
+            selectorProducto.SelectedIndex = Enumerable.Range(0, selectorProducto.Items.Count)
+                .First(i => ((Producto)selectorProducto.Items[i]!).Id == producto.Id);
+            ((NumericUpDown)Campo(tomaUi, "_conteo")).Value = 4m;
+            boton(tomaUi, "Agregar al conteo").PerformClick();
+            var grillaConteo = (DataGridView)Campo(tomaUi, "_grilla");
+            Verificar("E2E conteo físico cargado en TomaInventarioControl", grillaConteo.Rows.Count == 1);
+
+            boton(tomaUi, "Aplicar toma").PerformClick();
+            var toma = tomaUi.UltimaToma;
+            Verificar("E2E toma física ajusta el stock desde la UI",
+                toma != null && toma.Ajustes.Count == 1 && toma.Ajustes[0].Diferencia == -2m
+                && app.Productos.Obtener(producto.Id)!.Stock == 4m);
         }
     });
     hilo.SetApartmentState(ApartmentState.STA);

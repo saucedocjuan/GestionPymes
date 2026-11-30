@@ -8,6 +8,15 @@ namespace GestionPymes.Application.Servicios;
 /// <summary>Stock consolidado de un producto en un depósito, con el stock base ya imputado.</summary>
 public sealed record StockDeposito(int DepositoId, string DepositoNombre, decimal Cantidad);
 
+/// <summary>Conteo físico de un producto en un depósito.</summary>
+public sealed record ConteoProducto(int ProductoId, decimal Cantidad);
+
+public sealed record AjusteConteo(int ProductoId, string Codigo, string Nombre,
+    decimal Anterior, decimal Conteo, decimal Diferencia);
+
+public sealed record ResultadoToma(string Documento, int DepositoId,
+    IReadOnlyList<AjusteConteo> Ajustes);
+
 public sealed class InventarioService : ServicioBase
 {
     public InventarioService(IUnitOfWork uow, ICurrentUser usuario, IClock reloj) : base(uow, usuario, reloj) { }
@@ -155,6 +164,81 @@ public sealed class InventarioService : ServicioBase
         {
             UoW.DescartarCambios();
             return Result.Fallo(ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// Toma física: compara el conteo declarado con el saldo del depósito y genera un
+    /// ajuste por diferencia en una sola transacción. El stock global se corrige por la
+    /// misma diferencia, de modo que el depósito y el maestro sigan cuadrando.
+    /// Repetir la misma toma no genera movimientos nuevos (diferencia cero).
+    /// </summary>
+    public Result<ResultadoToma> TomarInventario(int depositoId, IReadOnlyList<ConteoProducto> conteos,
+        string documento)
+    {
+        var autorizacion = Autorizar(Modulo.Inventario, Accion.Crear);
+        if (!autorizacion) return Result<ResultadoToma>.Fallo(autorizacion.Error);
+        if (conteos.Count == 0)
+            return Result<ResultadoToma>.Fallo("Cargue al menos un producto en el conteo.");
+        if (conteos.Any(c => c.Cantidad < 0))
+            return Result<ResultadoToma>.Fallo("Los conteos no pueden ser negativos.");
+        if (conteos.Select(c => c.ProductoId).Distinct().Count() != conteos.Count)
+            return Result<ResultadoToma>.Fallo("Hay productos repetidos en el conteo.");
+
+        try
+        {
+            var deposito = UoW.Depositos.ObtenerBloqueado(depositoId)
+                ?? throw new InvalidOperationException("No se encontró el depósito.");
+            if (!deposito.Activo) throw new InvalidOperationException("El depósito no está activo.");
+
+            string doc = string.IsNullOrWhiteSpace(documento)
+                ? "INV-" + Reloj.Hoy.ToString("yyyyMMdd")
+                : documento.Trim();
+            var ajustes = new List<AjusteConteo>();
+
+            foreach (var conteo in conteos)
+            {
+                var producto = UoW.Productos.ObtenerBloqueado(conteo.ProductoId)
+                    ?? throw new InvalidOperationException("Uno de los productos no existe.");
+                if (!producto.Activo)
+                    throw new InvalidOperationException("El producto " + producto.Nombre + " está inactivo.");
+
+                decimal anterior = SaldosPorDeposito(producto.Id).GetValueOrDefault(depositoId);
+                decimal diferencia = R2(conteo.Cantidad - anterior);
+                if (diferencia == 0m)
+                {
+                    ajustes.Add(new AjusteConteo(producto.Id, producto.Codigo, producto.Nombre,
+                        anterior, anterior, 0m));
+                    continue;
+                }
+
+                UoW.MovimientosStock.Agregar(new MovimientoStock
+                {
+                    ProductoId = producto.Id, Fecha = Reloj.Ahora,
+                    Tipo = diferencia > 0 ? TipoMovimientoStock.Entrada : TipoMovimientoStock.Salida,
+                    Cantidad = Math.Abs(diferencia), StockAnterior = R2(anterior),
+                    StockPosterior = R2(conteo.Cantidad),
+                    Motivo = "Toma física (" + (diferencia > 0 ? "sobrante" : "faltante") + ")",
+                    Documento = doc, DepositoId = depositoId, UsuarioId = UsuarioId
+                });
+                decimal global = R2(producto.Stock + diferencia);
+                if (global < 0m) throw new InvalidOperationException("El ajuste dejaría stock global negativo.");
+                producto.Stock = global;
+                UoW.Productos.Actualizar(producto);
+
+                ajustes.Add(new AjusteConteo(producto.Id, producto.Codigo, producto.Nombre,
+                    anterior, conteo.Cantidad, diferencia));
+            }
+
+            Auditar(Modulo.Inventario, Accion.Crear, "TomaInventario", depositoId,
+                doc + " · " + ajustes.Count(a => a.Diferencia != 0) + " ajustes en " + deposito.Nombre);
+            UoW.GuardarCambios();
+            return Result<ResultadoToma>.Ok(new ResultadoToma(doc, depositoId, ajustes));
+        }
+        catch (InvalidOperationException ex)
+        {
+            UoW.DescartarCambios();
+            return Result<ResultadoToma>.Fallo(ex.Message);
         }
     }
 

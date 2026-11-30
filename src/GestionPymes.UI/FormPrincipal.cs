@@ -33,6 +33,7 @@ public sealed class FormPrincipal : Form
         AgregarMenu(menu, "Proveedores", Modulo.Proveedores, () => CrudControl<Proveedor>.ParaProveedores(_app));
         AgregarMenu(menu, "Productos", Modulo.Productos, () => CrudControl<Producto>.ParaProductos(_app));
         AgregarMenu(menu, "Inventario", Modulo.Inventario, () => new InventarioControl(_app));
+        AgregarMenu(menu, "Toma de inventario", Modulo.Inventario, () => new TomaInventarioControl(_app));
         menu.Items.Add(new ToolStripSeparator());
         AgregarMenu(menu, "Facturación", Modulo.Facturacion, () => new FacturasControl(_app));
         AgregarMenu(menu, "Documentos", Modulo.Facturacion, () => new DocumentosControl(_app));
