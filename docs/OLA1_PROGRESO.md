@@ -18,7 +18,7 @@ tocó GestionLogistica ni su rama de auditoría.
 | Presupuesto → pedido → factura → remito con trazabilidad | Implementado | `fce4cc6` |
 | Mostrador con lector de códigos y ticket 80 mm | Implementado | `87c23c5` |
 | Límite de crédito y antigüedad de deuda por buckets | Implementado | `774bbfe` |
-| Toma de inventario con conteo físico y ajustes | Implementado | `2812e6e` |
+| Toma de inventario con conteo físico y ajustes | Implementado | `27c7b80` |
 
 La matriz de brechas pasó de **24 OK / 38 PARCIAL / 32 NO** a
 **34 OK / 31 PARCIAL / 29 NO**.
