@@ -4,6 +4,7 @@
     <Project Path="src/GestionPymes.Application/GestionPymes.Application.csproj" />
     <Project Path="src/GestionPymes.Domain/GestionPymes.Domain.csproj" />
     <Project Path="src/GestionPymes.Infrastructure/GestionPymes.Infrastructure.csproj" />
+    <Project Path="src/GestionPymes.Programador/GestionPymes.Programador.csproj" />
     <Project Path="src/GestionPymes.UI/GestionPymes.UI.csproj" />
   </Folder>
   <Folder Name="/tests/">

@@ -15,7 +15,6 @@ public sealed class FormPrincipal : Form
     private readonly ToolStripStatusLabel _etiquetaUsuario = new();
     private readonly ToolStripStatusLabel _etiquetaEmpresa = new();
     private UserControl? _actual;
-    private readonly System.Windows.Forms.Timer _temporizadorBackup = new() { Interval = 60_000 };
 
     public FormPrincipal(ServiciosApp app)
     {
@@ -144,32 +143,19 @@ public sealed class FormPrincipal : Form
 
         Abrir(new DashboardControl(_app));
 
-        // AUD-11: el temporizador sólo corre con permiso de creación y backup activo.
-        // Así un rol sin permisos no ensucia la barra de estado cada minuto.
-        void SincronizarTemporizador()
+        // OLA-0: el backup automático ya no depende de un Timer de WinForms.
+        // Lo ejecuta GestionPymes.Programador (Task Scheduler/cron), incluso con
+        // la aplicación cerrada. Aquí sólo se informa el último resultado.
+        void MostrarEstadoBackup()
         {
-            bool puede = Permisos.Puede(_app.Sesion.Rol, Modulo.Actualizaciones, Accion.Crear)
-                && _app.Backup.Actual is { Activo: true };
-            if (puede) _temporizadorBackup.Start();
-            else _temporizadorBackup.Stop();
+            var config = _app.Backup.Actual;
+            string estado = config?.UltimoBackup == null
+                ? "sin respaldos"
+                : $"último {config.UltimoBackup:dd/MM HH:mm} · {config.UltimoResultado}";
+            _etiquetaEmpresa.Text = _app.Configuracion.Obtener().Nombre + " · Respaldo: " + estado + "   ";
         }
-
-        _temporizadorBackup.Tick += (_, _) =>
-        {
-            if (!Permisos.Puede(_app.Sesion.Rol, Modulo.Actualizaciones, Accion.Crear)) return;
-            if (!_app.Backup.DebeEjecutarAhora(_app.Reloj.Ahora)) return;
-            var resultado = _app.Backup.Ejecutar();
-            _etiquetaEmpresa.Text = resultado.Exito
-                ? "Respaldo automático OK   "
-                : "Respaldo automático falló: " + resultado.Error;
-        };
-        _app.Sesion.Cambiado += (_, _) => SincronizarTemporizador();
-        SincronizarTemporizador();
-        FormClosing += (_, _) =>
-        {
-            _temporizadorBackup.Stop();
-            _temporizadorBackup.Dispose();
-        };
+        _app.Sesion.Cambiado += (_, _) => MostrarEstadoBackup();
+        MostrarEstadoBackup();
     }
 
     private void AgregarMenu(MenuStrip menu, string texto, Modulo modulo, Func<UserControl> fabrica)
