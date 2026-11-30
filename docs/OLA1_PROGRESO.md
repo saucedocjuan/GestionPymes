@@ -19,9 +19,10 @@ tocó GestionLogistica ni su rama de auditoría.
 | Mostrador con lector de códigos y ticket 80 mm | Implementado | `87c23c5` |
 | Límite de crédito y antigüedad de deuda por buckets | Implementado | `774bbfe` |
 | Toma de inventario con conteo físico y ajustes | Implementado | `27c7b80` |
+| Retenciones de ganancias, IVA e IIBB en pagos | Implementado | (este corte) |
 
 La matriz de brechas pasó de **24 OK / 38 PARCIAL / 32 NO** a
-**34 OK / 31 PARCIAL / 29 NO**.
+**35 OK / 30 PARCIAL / 28 NO**.
 
 ## Decisiones respetadas
 
@@ -54,6 +55,11 @@ La matriz de brechas pasó de **24 OK / 38 PARCIAL / 32 NO** a
   diferencia y vuelca el saldo del depósito para que ambos queden cuadrados. Los
   faltantes se registran como `Salida` y los sobrantes como `Entrada`, porque el
   tipo `Ajuste` histórico siempre suma. Repetir el conteo no genera movimientos.
+- Las retenciones no agregaron tablas ni columnas: se imputan como movimientos de
+  cuenta con comprobante `-RET` y alícuota editable en la UI. La base es IVA para
+  el IVA, total para Ganancias y subtotal para IIBB; se rechaza si la suma excede
+  el saldo. Al anular una compra pagada se revierten también esos asientos y sigue
+  rigiendo el doble control de `Aprobar`.
 - Ninguna contraseña, clave API ni cadena de conexión se escribió en el repo ni en
   la evidencia.
 
@@ -66,13 +72,12 @@ dotnet run --project tests/GestionPymes.UI.Smoke -c Release --no-build
 dotnet run --project tests/GestionPymes.DB.Check -c Release --no-build   # GESTIONPYMES_DB del entorno aislado
 ```
 
-Resultados: build 0 errores/0 advertencias; 86/86 tests; smoke `RESULTADO: OK`;
+Resultados: build 0 errores/0 advertencias; 90/90 tests; smoke `RESULTADO: OK`;
 `GestionPymes.DB.Check` `RESULTADO BD: OK`. El detalle está en
 `docs/evidencia/ola1-facturacion-documentos.txt`.
 
 ## Queda pendiente de la Ola 1
 
-Recepción de compras con retenciones, costeo,
-recibos con impresión, apertura y cierre de
+Costeo, recibos con impresión, apertura y cierre de
 caja con conciliación, plan de cuentas y cierre de períodos, y stock valorizado.
 Las Olas 2 y 3 siguen según `docs/GAP_SPEC_MODULOS.md`.

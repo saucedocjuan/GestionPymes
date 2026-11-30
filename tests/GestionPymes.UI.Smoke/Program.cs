@@ -401,6 +401,46 @@ try
                 toma != null && toma.Ajustes.Count == 1 && toma.Ajustes[0].Diferencia == -2m
                 && app.Productos.Obtener(producto.Id)!.Stock == 4m);
         }
+
+        using (var cerradorCompras = new CerradorMensajes("Compras"))
+        {
+            var proveedor = new Proveedor { RazonSocial = "Proveedor Smoke", Documento = "30-22222222-2" };
+            var altaProveedor = app.Proveedores.Guardar(proveedor);
+            Verificar("E2E alta de proveedor para retenciones", altaProveedor);
+            if (altaProveedor)
+            {
+                var compra = new Compra
+                {
+                    ProveedorId = proveedor.Id, ProveedorNombre = proveedor.RazonSocial, Fecha = app.Reloj.Hoy
+                };
+                compra.Items.Add(new CompraItem
+                {
+                    ProductoId = producto.Id, Codigo = producto.Codigo, Descripcion = producto.Nombre,
+                    Cantidad = 1m, PrecioUnitario = 100m
+                });
+                var altaCompra = app.Compras.Crear(compra, proveedor.RazonSocial);
+                Verificar("E2E compra creada para pagar con retenciones", altaCompra);
+
+                using var comprasUi = new ComprasControl(app);
+                comprasUi.Show();
+                var grillaCompras = (DataGridView)Campo(comprasUi, "_grilla");
+                Verificar("E2E compra visible en ComprasControl",
+                    grillaCompras.Rows.Count > 0
+                    && grillaCompras.Rows[0].Cells["Id"].Value is int idCompra && idCompra == compra.Id);
+                grillaCompras.CurrentCell = grillaCompras.Rows[0].Cells["Id"];
+                ((CheckBox)Campo(comprasUi, "_retIva")).Checked = true;
+                ((CheckBox)Campo(comprasUi, "_retIibb")).Checked = true;
+                boton(comprasUi, "Pagar con retenciones").PerformClick();
+
+                var compraPagada = app.Compras.Obtener(compra.Id)!;
+                var retenidos = uow.MovimientosCuenta.Listar()
+                    .Where(m => m.Comprobante == compra.Numero + "-RET").ToList();
+                Verificar("E2E compra pagada con retenciones desde la UI",
+                    compraPagada.Estado == EstadoComprobante.Pagada
+                    && retenidos.Count == 2
+                    && app.Cuentas.Saldo(TipoCuenta.Proveedor, proveedor.Id) == 0m);
+            }
+        }
     });
     hilo.SetApartmentState(ApartmentState.STA);
     hilo.Start();

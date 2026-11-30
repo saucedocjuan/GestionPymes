@@ -12,14 +12,14 @@ de `src/`, migraciones SQL, tests y documentación. Estado verificado por archiv
 
 ## Resumen ejecutivo
 
-94 requisitos relevados: **34 OK (36%)**, **31 PARCIAL (33%)**, **29 NO (31%)**.
+94 requisitos relevados: **35 OK (37%)**, **30 PARCIAL (32%)**, **28 NO (30%)**.
 Es un conteo de ítems de la especificación, no de tests ni de líneas de código.
-Estado actualizado al quinto cierre de la Ola 1: letras A/B/C, QR impreso,
+Estado actualizado al sexto cierre de la Ola 1: letras A/B/C, QR impreso,
 condiciones de pago, el ciclo presupuesto → pedido → factura → remito, la venta
-de mostrador con lector y ticket, el límite de crédito, la antigüedad de deuda y
-la toma de inventario con conteo físico quedaron implementados y verificados; el
-detalle está en `docs/OLA1_PROGRESO.md` y el de la base transversal en
-`docs/OLA0_PROGRESO.md`.
+de mostrador con lector y ticket, el límite de crédito, la antigüedad de deuda,
+la toma de inventario con conteo físico y las retenciones en pagos de compras
+quedaron implementados y verificados; el detalle está en `docs/OLA1_PROGRESO.md`
+y el de la base transversal en `docs/OLA0_PROGRESO.md`.
 
 La base transversal —la que el usuario marcó como "todo lo demás depende de esto"— pasó
 de 4 a 12 de 14 ítems completos. Siguen abiertos el borrado físico de algunos
@@ -109,7 +109,7 @@ Las brechas restantes son funcionales (Olas 1 a 3), no de infraestructura.
 | Recepción de mercadería | **PARCIAL** | `CompraService.cs:58-65`; `MovimientosHelper.cs:51-75` | Entrada de stock automática al guardar; sin recepción separada ni diferencias. |
 | Carga de facturas de proveedor | **PARCIAL** | `Compra.cs:7-17`; `CompraService.cs:39-47` | Número interno, IVA y cuenta corriente; sin número de factura del proveedor ni CAE. |
 | Cuenta corriente de proveedores con vencimientos | **OK** | `CuentaService.cs:8,67-104,135-243`; `Compra.cs:16` | Saldo, vencimientos, morosidad e imputación de pagos. |
-| Retenciones (ganancias, IVA, IIBB) en pagos | **NO** | `CuentaService.cs:63-65,219-243`; `Movimientos.cs:20-36` | Sólo monto y `MedioPago`; sin conceptos ni cálculo. |
+| Retenciones (ganancias, IVA, IIBB) en pagos | **OK** | `Domain/ReglasRetenciones.cs`; `Application/Servicios/CompraService.cs`; `UI/ComprasControl.cs`; `tests/GestionPymes.Tests/RetencionesTests.cs` | Alícuota configurable por operación, bases distintas por concepto, asientos separados con comprobante `-RET`, reversión al anular y pago desde la UI. Sin tablas ni columnas nuevas. |
 | Comparación de precios entre proveedores | **NO** | `CompraEditor.cs:48-53`; `ReportesService.cs:120-145` | Precio inicial del maestro; sin histórico por proveedor. |
 | Reposición sugerida según stock y ventas | **PARCIAL** | `ProductoService.cs:12-21`; `ReportesService.cs:52-55` | Listado de stock bajo; sin proyección ni sugerencia. |
 | Costos actualizados automáticamente | **NO** | `CompraService.cs:58-71`; `MovimientosHelper.cs:51-75`; `ReportesService.cs:99-100` | `PrecioCompra` no se actualiza con compras; `Lote.Costo` no valora. |

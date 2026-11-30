@@ -81,7 +81,16 @@ public sealed class CompraService : ServicioBase
         }
     }
 
-    public Result MarcarPagada(int id)
+    /// <summary>Pago simple, sin retenciones. Conserva el comportamiento histórico.</summary>
+    public Result MarcarPagada(int id) => Pagar(id, Array.Empty<SolicitudRetencion>());
+
+    /// <summary>
+    /// Paga la compra reteniendo los conceptos pedidos. El saldo del proveedor queda
+    /// en cero: el neto se paga con <paramref name="formaPago"/> y cada retención se
+    /// imputa como un débito separado con comprobante propio para poder auditarla.
+    /// </summary>
+    public Result Pagar(int id, IReadOnlyList<SolicitudRetencion> retenciones,
+        string formaPago = "Efectivo")
     {
         var autorizacion = Autorizar(Modulo.Compras, Accion.Editar);
         if (!autorizacion) return autorizacion;
@@ -95,14 +104,45 @@ public sealed class CompraService : ServicioBase
             .Where(m => m.Tipo == TipoCuenta.Proveedor && m.Comprobante == compra.Numero)
             .Sum(m => m.Debito);
         decimal pendiente = Math.Max(0m, R2(compra.Total - pagado));
-        if (pendiente > 0)
+        if (pendiente <= 0m) return Result.Fallo("La compra no tiene saldo pendiente.");
+
+        List<Retencion> calculadas;
+        try
+        {
+            calculadas = (retenciones ?? Array.Empty<SolicitudRetencion>())
+                .Select(r => ReglasRetenciones.Calcular(r, compra.Subtotal, compra.TotalIva, compra.Total))
+                .ToList();
+        }
+        catch (InvalidOperationException ex)
+        {
+            return Result.Fallo(ex.Message);
+        }
+        if (calculadas.Select(r => r.Concepto).Distinct().Count() != calculadas.Count)
+            return Result.Fallo("Hay conceptos de retención repetidos.");
+        decimal retenido = R2(calculadas.Sum(r => r.Monto));
+        if (retenido > pendiente)
+            return Result.Fallo("Las retenciones (" + retenido.ToString("C2") +
+                ") superan el saldo pendiente (" + pendiente.ToString("C2") + ").");
+
+        decimal neto = R2(pendiente - retenido);
+        if (neto > 0m)
             MovimientosHelper.Agregar(UoW, TipoCuenta.Proveedor, compra.ProveedorId, Reloj.Hoy,
-                "Pago compra N° " + compra.Numero, debito: pendiente, credito: 0m,
-                comprobante: compra.Numero, formaPago: "Efectivo", usuarioId: UsuarioId);
+                "Pago compra N° " + compra.Numero, debito: neto, credito: 0m,
+                comprobante: compra.Numero, formaPago: formaPago, usuarioId: UsuarioId);
+
+        foreach (var retention in calculadas)
+            MovimientosHelper.Agregar(UoW, TipoCuenta.Proveedor, compra.ProveedorId, Reloj.Hoy,
+                "Retención " + retention.Nombre + " " + retention.Porcentaje.ToString("0.##") + "% · " +
+                retention.Base.ToString("C2") + " (compra " + compra.Numero + ")",
+                debito: retention.Monto, credito: 0m,
+                comprobante: compra.Numero + "-RET", formaPago: "Retención", usuarioId: UsuarioId);
 
         compra.Estado = EstadoComprobante.Pagada;
+        compra.MedioPago = Enum.TryParse<MedioPago>(formaPago, ignoreCase: true, out var medio)
+            ? medio : MedioPago.Otro;
         UoW.Compras.Actualizar(compra);
-        Auditar(Modulo.Compras, Accion.Editar, "Compra", compra.Id, "Pago " + compra.Numero);
+        Auditar(Modulo.Compras, Accion.Editar, "Compra", compra.Id,
+            "Pago " + compra.Numero + (retenido > 0m ? " · retenciones " + retenido.ToString("C2") : string.Empty));
         UoW.GuardarCambios();
         return Result.Ok();
     }
@@ -131,6 +171,9 @@ public sealed class CompraService : ServicioBase
 
         compra.Estado = EstadoComprobante.Anulada;
         MovimientosHelper.RevertirComprobante(UoW, TipoCuenta.Proveedor, compra.ProveedorId, compra.Numero, UsuarioId);
+        // Las retenciones se imputan con comprobante propio: también se revierten.
+        MovimientosHelper.RevertirComprobante(UoW, TipoCuenta.Proveedor, compra.ProveedorId,
+            compra.Numero + "-RET", UsuarioId);
         UoW.Compras.Actualizar(compra);
         var reversion = _contabilidad?.RevertirCompra(compra.Id, compra.Numero);
         if (reversion != null && !reversion) return reversion;
