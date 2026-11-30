@@ -12,6 +12,7 @@ public interface IUnitOfWork
     IRepository<MovimientoStock> MovimientosStock { get; }
     IRepository<MovimientoCuenta> MovimientosCuenta { get; }
     IRepository<Usuario> Usuarios { get; }
+    IRepository<Empresa> Empresas { get; }
     IRepository<EmpresaConfig> Empresa { get; }
     IRepository<Auditoria> Auditoria { get; }
     IRepository<ComprobanteElectronico> ComprobantesFE { get; }

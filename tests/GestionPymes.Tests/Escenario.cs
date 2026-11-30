@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using GestionPymes.Application.Abstractions;
 using GestionPymes.Application.Servicios;
 using GestionPymes.Domain;
+using GestionPymes.Domain.Common;
 using GestionPymes.Domain.Entities;
 using GestionPymes.Infrastructure.Facturacion;
 using GestionPymes.Infrastructure.Persistencia;
@@ -32,6 +33,7 @@ internal sealed class Escenario : IDisposable
     public ReportesService Reportes { get; }
     public UsuarioService Usuarios { get; }
     public ConfiguracionService Configuracion { get; }
+    public EmpresaService Empresas { get; }
     public AuditoriaService Auditoria { get; }
     public AuthService Auth { get; }
     public FacturacionElectronicaService Electronica { get; }
@@ -42,6 +44,7 @@ internal sealed class Escenario : IDisposable
 
     public Escenario()
     {
+        ContextoEmpresa.Restablecer();
         string archivo = Path.Combine(Path.GetTempPath(), "gp-v2-" + Guid.NewGuid().ToString("N") + ".json");
         UoW = new UnidadDeTrabajoMemoria(archivo);
         Clientes = new ClienteService(UoW, Sesion, Reloj);
@@ -55,6 +58,7 @@ internal sealed class Escenario : IDisposable
         Reportes = new ReportesService(UoW, Sesion, Reloj);
         Usuarios = new UsuarioService(UoW, Sesion, Reloj, Hasher);
         Configuracion = new ConfiguracionService(UoW, Sesion, Reloj);
+        Empresas = new EmpresaService(UoW, Sesion, Reloj);
         Auditoria = new AuditoriaService(UoW, Sesion, Reloj);
         Auth = new AuthService(UoW, Sesion, Reloj, Hasher, Sesion);
         Electronica = new FacturacionElectronicaService(UoW, Sesion, Reloj, new FacturadorSimulado());
@@ -101,6 +105,7 @@ internal sealed class Escenario : IDisposable
 
     public void Dispose()
     {
+        ContextoEmpresa.Restablecer();
         try { File.Delete(UoW.Archivo); } catch (IOException) { }
     }
 }

@@ -6,6 +6,7 @@ using System.Text;
 using GestionPymes.Application.Abstractions;
 using GestionPymes.Application.Servicios;
 using GestionPymes.Domain;
+using GestionPymes.Domain.Common;
 using GestionPymes.Domain.Entities;
 using GestionPymes.Domain.Repositories;
 using GestionPymes.Infrastructure.Persistencia;
@@ -15,6 +16,7 @@ using GestionPymes.UI;
 using GestionPymes.UI.Impresion;
 
 int fallos = 0;
+ContextoEmpresa.Restablecer();
 string archivo = Path.Combine(Path.GetTempPath(), "gp-smoke-" + Guid.NewGuid().ToString("N") + ".json");
 IUnitOfWork uow = new UnidadDeTrabajoMemoria(archivo);
 IClock reloj = new RelojSistema();
@@ -60,6 +62,7 @@ try
         Probar("UsuariosControl", () => new UsuariosControl(app));
         Probar("AuditoriaControl", () => new AuditoriaControl(app));
         Probar("ConfiguracionControl", () => new ConfiguracionControl(app));
+        Probar("EmpresasControl", () => new EmpresasControl(app));
         Probar("ElectronicaControl", () => new ElectronicaControl(app));
         Probar("ContabilidadControl", () => new ContabilidadControl(app));
         Probar("TesoreriaControl", () => new TesoreriaControl(app));
@@ -131,6 +134,15 @@ try
 
         Verificar("E2E alta de cliente y producto desde la UI", cliente != null && producto != null);
         if (cliente == null || producto == null) return;
+
+        using (var empresasUi = new EmpresasControl(app))
+        {
+            empresasUi.Show(); // fuerza el binding de la lista antes de crear
+            Escribir((Control)Campo(empresasUi, "_nombre"), "Empresa Smoke");
+            ((Button)Campo(empresasUi, "_crear")).PerformClick();
+        }
+        Verificar("E2E alta de empresa desde la UI",
+            app.Empresas.ListarActivas().Any(e => e.Nombre == "Empresa Smoke"));
 
         using var editor = new FacturaEditor(app);
         editor.Show(); // fuerza el binding del DataSource antes de seleccionar

@@ -1,5 +1,8 @@
 using System.Drawing;
 using System.Windows.Forms;
+using GestionPymes.Application.Authorization;
+using GestionPymes.Domain.Common;
+using GestionPymes.Domain.Entities;
 
 namespace GestionPymes.UI;
 
@@ -8,6 +11,7 @@ public sealed class FormLogin : Form
     private readonly ServiciosApp _app;
     private readonly TextBox _usuario = new();
     private readonly TextBox _clave = new() { UseSystemPasswordChar = true };
+    private readonly ComboBox _empresa = new() { DropDownStyle = ComboBoxStyle.DropDownList };
     private readonly Button _entrar = new() { Text = "Iniciar sesión" };
     private readonly Label _aviso = new() { ForeColor = Color.FromArgb(180, 60, 60), MaximumSize = new Size(360, 0), AutoSize = true };
 
@@ -18,7 +22,7 @@ public sealed class FormLogin : Form
         StartPosition = FormStartPosition.CenterScreen;
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
-        ClientSize = new Size(400, 290);
+        ClientSize = new Size(400, 324);
         BackColor = Color.FromArgb(246, 248, 251);
 
         var titulo = new Label
@@ -52,7 +56,20 @@ public sealed class FormLogin : Form
             c.Padding = new Padding(4);
         }
 
-        _entrar.Location = new Point(28, 196);
+        var empresas = _app.Empresas.ListarActivas();
+        _empresa.DataSource = empresas;
+        _empresa.DisplayMember = nameof(Empresa.Nombre);
+        _empresa.ValueMember = nameof(Empresa.Id);
+        _empresa.Location = new Point(28, 186);
+        _empresa.Size = new Size(344, 28);
+        _empresa.Font = new Font("Segoe UI", 9);
+        var etiquetaEmpresa = new Label
+        {
+            Text = "Empresa", Font = new Font("Segoe UI", 9), ForeColor = Color.FromArgb(100, 110, 125),
+            AutoSize = true, Location = new Point(28, 168)
+        };
+
+        _entrar.Location = new Point(28, 222);
         _entrar.Size = new Size(344, 36);
         _entrar.BackColor = Color.FromArgb(35, 90, 160);
         _entrar.ForeColor = Color.White;
@@ -60,15 +77,18 @@ public sealed class FormLogin : Form
         _entrar.FlatAppearance.BorderSize = 0;
         _entrar.Click += (_, _) => Ingresar();
 
-        _aviso.Location = new Point(28, 244);
+        _aviso.Location = new Point(28, 268);
         var pista = new Label
         {
             Text = "Acceso inicial: admin / Admin1234! — se pedirá cambiar la contraseña",
             Font = new Font("Segoe UI", 8), ForeColor = Color.FromArgb(130, 140, 155),
-            AutoSize = true, Location = new Point(28, 266)
+            AutoSize = true, Location = new Point(28, 290)
         };
 
-        Controls.AddRange(new Control[] { titulo, subtitulo, tabla, _entrar, _aviso, pista });
+        Controls.AddRange(new Control[]
+        {
+            titulo, subtitulo, tabla, etiquetaEmpresa, _empresa, _entrar, _aviso, pista
+        });
         AcceptButton = _entrar;
         _usuario.Focus();
     }
@@ -76,6 +96,9 @@ public sealed class FormLogin : Form
     private void Ingresar()
     {
         _aviso.Text = string.Empty;
+        if (_empresa.SelectedValue is int empresaId) ContextoEmpresa.Id = empresaId;
+        Permisos.ConfigurarModulosActivos(_app.Configuracion.LeerModulosActivos());
+
         var resultado = _app.Auth.Iniciar(_usuario.Text, _clave.Text);
         if (!resultado)
         {

@@ -8,6 +8,8 @@ public interface ICurrentUser
     int Id { get; }
     string Nombre { get; }
     Rol Rol { get; }
+    /// <summary>Partición activa de la sesión (MULTI-01).</summary>
+    int EmpresaId { get; }
     /// <summary>Clave provisoria pendiente de cambio (SEC-09).</summary>
     bool DebeCambiarPassword { get; }
 }

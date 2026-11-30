@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using GestionPymes.Application.Abstractions;
 using GestionPymes.Domain;
+using GestionPymes.Domain.Common;
 using GestionPymes.Domain.Entities;
 using GestionPymes.Domain.Repositories;
 
@@ -50,6 +51,8 @@ public sealed class ProductoSyncDto
 /// <summary>Bulto intercambiado por /api/sync/pull y /api/sync/push.</summary>
 public sealed class SincronizacionPayload
 {
+    /// <summary>Partición destino (MULTI-01). 1 = empresa existente antes de esta versión.</summary>
+    public int EmpresaId { get; set; } = ContextoEmpresa.Principal;
     public string Sucursal { get; set; } = string.Empty;
     public List<ClienteSyncDto> Clientes { get; set; } = new();
     public List<ProveedorSyncDto> Proveedores { get; set; } = new();
@@ -90,6 +93,7 @@ public sealed class SincronizacionService : ServicioBase
 
         var payload = new SincronizacionPayload
         {
+            EmpresaId = Usuario.Autenticado ? Usuario.EmpresaId : ContextoEmpresa.Id,
             Sucursal = sucursalCodigo.Trim(),
             Clientes = UoW.Clientes.Listar().Select(c => new ClienteSyncDto
             {

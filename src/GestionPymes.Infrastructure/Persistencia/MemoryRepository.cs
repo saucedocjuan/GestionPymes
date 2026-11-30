@@ -8,22 +8,31 @@ namespace GestionPymes.Infrastructure.Persistencia;
 internal sealed class MemoryRepository<T> : IRepository<T> where T : Entity
 {
     private readonly List<T> _elementos = new();
+    private readonly bool _porEmpresa;
+
+    internal MemoryRepository(bool porEmpresa = false) => _porEmpresa = porEmpresa;
 
     internal int SiguienteId { get; private set; } = 1;
 
     // Se devuelven copias: el repositorio se comporta como una BD, no como una
     // colección de referencias que el formulario puede mutar sin GuardarCambios.
+    private bool Visible(T entidad) => !_porEmpresa || entidad.EmpresaId == ContextoEmpresa.Id;
+
     public T? Obtener(int id)
     {
-        var encontrado = _elementos.FirstOrDefault(e => e.Id == id);
+        var encontrado = _elementos.FirstOrDefault(e => e.Id == id && Visible(e));
         return encontrado == null ? null : Clonar(encontrado);
     }
 
-    public IReadOnlyList<T> Listar() => _elementos.Select(Clonar).ToList();
+    public IReadOnlyList<T> Listar() => _elementos.Where(Visible).Select(Clonar).ToList();
+
+    /// <summary>Solo para persistir el snapshot completo; el negocio nunca lo usa.</summary>
+    internal IReadOnlyList<T> ListarTodos() => _elementos.Select(Clonar).ToList();
 
     public T Agregar(T entidad)
     {
         ArgumentNullException.ThrowIfNull(entidad);
+        if (_porEmpresa) entidad.EmpresaId = ContextoEmpresa.Id;
         entidad.Id = SiguienteId++;
         _elementos.Add(Clonar(entidad));
         return entidad;
@@ -32,16 +41,19 @@ internal sealed class MemoryRepository<T> : IRepository<T> where T : Entity
     public void Actualizar(T entidad)
     {
         ArgumentNullException.ThrowIfNull(entidad);
-        int indice = _elementos.FindIndex(e => e.Id == entidad.Id);
+        int indice = _elementos.FindIndex(e => e.Id == entidad.Id && Visible(e));
         if (indice < 0) throw new InvalidOperationException($"No existe {typeof(T).Name} con Id {entidad.Id}.");
+        if (_porEmpresa) entidad.EmpresaId = ContextoEmpresa.Id;
         _elementos[indice] = Clonar(entidad);
         SiguienteId = Math.Max(SiguienteId, entidad.Id + 1);
     }
 
     public void Eliminar(int id)
     {
-        if (_elementos.RemoveAll(e => e.Id == id) == 0)
+        var encontrado = _elementos.FirstOrDefault(e => e.Id == id && Visible(e));
+        if (encontrado == null)
             throw new InvalidOperationException($"No existe {typeof(T).Name} con Id {id}.");
+        _elementos.Remove(encontrado);
     }
 
     internal void Cargar(IEnumerable<T> elementos)
@@ -49,6 +61,7 @@ internal sealed class MemoryRepository<T> : IRepository<T> where T : Entity
         _elementos.Clear();
         foreach (var elemento in elementos)
         {
+            if (_porEmpresa && elemento.EmpresaId <= 0) elemento.EmpresaId = ContextoEmpresa.Principal;
             _elementos.Add(Clonar(elemento));
             SiguienteId = Math.Max(SiguienteId, elemento.Id + 1);
         }

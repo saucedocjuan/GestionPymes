@@ -1,4 +1,5 @@
 using System.Text.Json;
+using GestionPymes.Domain.Common;
 using GestionPymes.Domain.Entities;
 using GestionPymes.Domain.Repositories;
 using GestionPymes.Infrastructure.Seguridad;
@@ -16,30 +17,31 @@ public sealed class UnidadDeTrabajoMemoria : IUnitOfWork
     private readonly string _archivo;
     private readonly object _cerrojo = new();
 
-    private readonly MemoryRepository<Cliente> _clientes = new();
-    private readonly MemoryRepository<Proveedor> _proveedores = new();
-    private readonly MemoryRepository<Producto> _productos = new();
-    private readonly MemoryRepository<Factura> _facturas = new();
-    private readonly MemoryRepository<Compra> _compras = new();
-    private readonly MemoryRepository<MovimientoStock> _movimientosStock = new();
-    private readonly MemoryRepository<MovimientoCuenta> _movimientosCuenta = new();
-    private readonly MemoryRepository<Usuario> _usuarios = new();
-    private readonly MemoryRepository<EmpresaConfig> _empresa = new();
-    private readonly MemoryRepository<Auditoria> _auditoria = new();
+    private readonly MemoryRepository<Cliente> _clientes = new(porEmpresa: true);
+    private readonly MemoryRepository<Proveedor> _proveedores = new(porEmpresa: true);
+    private readonly MemoryRepository<Producto> _productos = new(porEmpresa: true);
+    private readonly MemoryRepository<Factura> _facturas = new(porEmpresa: true);
+    private readonly MemoryRepository<Compra> _compras = new(porEmpresa: true);
+    private readonly MemoryRepository<MovimientoStock> _movimientosStock = new(porEmpresa: true);
+    private readonly MemoryRepository<MovimientoCuenta> _movimientosCuenta = new(porEmpresa: true);
+    private readonly MemoryRepository<Usuario> _usuarios = new(porEmpresa: true);
+    private readonly MemoryRepository<Empresa> _empresas = new();
+    private readonly MemoryRepository<EmpresaConfig> _empresa = new(porEmpresa: true);
+    private readonly MemoryRepository<Auditoria> _auditoria = new(porEmpresa: true);
     private readonly IRepository<Auditoria> _auditoriaSoloLectura;
-    private readonly MemoryRepository<ComprobanteElectronico> _comprobantesFE = new();
-    private readonly MemoryRepository<Asiento> _asientos = new();
-    private readonly MemoryRepository<AplicacionCuenta> _aplicacionesCuenta = new();
-    private readonly MemoryRepository<Caja> _cajas = new();
-    private readonly MemoryRepository<MovimientoCaja> _movimientosCaja = new();
-    private readonly MemoryRepository<ArqueoCaja> _arqueosCaja = new();
-    private readonly MemoryRepository<CuentaBancaria> _cuentasBancarias = new();
-    private readonly MemoryRepository<Tarjeta> _tarjetas = new();
-    private readonly MemoryRepository<Deposito> _depositos = new();
-    private readonly MemoryRepository<Lote> _lotes = new();
-    private readonly MemoryRepository<Sucursal> _sucursales = new();
-    private readonly MemoryRepository<ConfiguracionBackup> _configuracionesBackup = new();
-    private readonly MemoryRepository<ReporteGuardado> _reportesGuardados = new();
+    private readonly MemoryRepository<ComprobanteElectronico> _comprobantesFE = new(porEmpresa: true);
+    private readonly MemoryRepository<Asiento> _asientos = new(porEmpresa: true);
+    private readonly MemoryRepository<AplicacionCuenta> _aplicacionesCuenta = new(porEmpresa: true);
+    private readonly MemoryRepository<Caja> _cajas = new(porEmpresa: true);
+    private readonly MemoryRepository<MovimientoCaja> _movimientosCaja = new(porEmpresa: true);
+    private readonly MemoryRepository<ArqueoCaja> _arqueosCaja = new(porEmpresa: true);
+    private readonly MemoryRepository<CuentaBancaria> _cuentasBancarias = new(porEmpresa: true);
+    private readonly MemoryRepository<Tarjeta> _tarjetas = new(porEmpresa: true);
+    private readonly MemoryRepository<Deposito> _depositos = new(porEmpresa: true);
+    private readonly MemoryRepository<Lote> _lotes = new(porEmpresa: true);
+    private readonly MemoryRepository<Sucursal> _sucursales = new(porEmpresa: true);
+    private readonly MemoryRepository<ConfiguracionBackup> _configuracionesBackup = new(porEmpresa: true);
+    private readonly MemoryRepository<ReporteGuardado> _reportesGuardados = new(porEmpresa: true);
 
     public IRepository<Cliente> Clientes => _clientes;
     public IRepository<Proveedor> Proveedores => _proveedores;
@@ -49,6 +51,7 @@ public sealed class UnidadDeTrabajoMemoria : IUnitOfWork
     public IRepository<MovimientoStock> MovimientosStock => _movimientosStock;
     public IRepository<MovimientoCuenta> MovimientosCuenta => _movimientosCuenta;
     public IRepository<Usuario> Usuarios => _usuarios;
+    public IRepository<Empresa> Empresas => _empresas;
     public IRepository<EmpresaConfig> Empresa => _empresa;
     public IRepository<Auditoria> Auditoria => _auditoriaSoloLectura;
     public IRepository<ComprobanteElectronico> ComprobantesFE => _comprobantesFE;
@@ -85,29 +88,30 @@ public sealed class UnidadDeTrabajoMemoria : IUnitOfWork
         {
             var datos = new Snapshot
             {
-                Clientes = _clientes.Listar().ToList(),
-                Proveedores = _proveedores.Listar().ToList(),
-                Productos = _productos.Listar().ToList(),
-                Facturas = _facturas.Listar().ToList(),
-                Compras = _compras.Listar().ToList(),
-                MovimientosStock = _movimientosStock.Listar().ToList(),
-                MovimientosCuenta = _movimientosCuenta.Listar().ToList(),
-                Usuarios = _usuarios.Listar().ToList(),
-                Empresa = _empresa.Listar().ToList(),
-                Auditoria = _auditoria.Listar().ToList(),
-                ComprobantesFE = _comprobantesFE.Listar().ToList(),
-                Asientos = _asientos.Listar().ToList(),
-                AplicacionesCuenta = _aplicacionesCuenta.Listar().ToList(),
-                Cajas = _cajas.Listar().ToList(),
-                MovimientosCaja = _movimientosCaja.Listar().ToList(),
-                ArqueosCaja = _arqueosCaja.Listar().ToList(),
-                CuentasBancarias = _cuentasBancarias.Listar().ToList(),
-                Tarjetas = _tarjetas.Listar().ToList(),
-                Depositos = _depositos.Listar().ToList(),
-                Lotes = _lotes.Listar().ToList(),
-                Sucursales = _sucursales.Listar().ToList(),
-                ConfiguracionesBackup = _configuracionesBackup.Listar().ToList(),
-                ReportesGuardados = _reportesGuardados.Listar().ToList()
+                Clientes = _clientes.ListarTodos().ToList(),
+                Proveedores = _proveedores.ListarTodos().ToList(),
+                Productos = _productos.ListarTodos().ToList(),
+                Facturas = _facturas.ListarTodos().ToList(),
+                Compras = _compras.ListarTodos().ToList(),
+                MovimientosStock = _movimientosStock.ListarTodos().ToList(),
+                MovimientosCuenta = _movimientosCuenta.ListarTodos().ToList(),
+                Usuarios = _usuarios.ListarTodos().ToList(),
+                Empresas = _empresas.Listar().ToList(),
+                Empresa = _empresa.ListarTodos().ToList(),
+                Auditoria = _auditoria.ListarTodos().ToList(),
+                ComprobantesFE = _comprobantesFE.ListarTodos().ToList(),
+                Asientos = _asientos.ListarTodos().ToList(),
+                AplicacionesCuenta = _aplicacionesCuenta.ListarTodos().ToList(),
+                Cajas = _cajas.ListarTodos().ToList(),
+                MovimientosCaja = _movimientosCaja.ListarTodos().ToList(),
+                ArqueosCaja = _arqueosCaja.ListarTodos().ToList(),
+                CuentasBancarias = _cuentasBancarias.ListarTodos().ToList(),
+                Tarjetas = _tarjetas.ListarTodos().ToList(),
+                Depositos = _depositos.ListarTodos().ToList(),
+                Lotes = _lotes.ListarTodos().ToList(),
+                Sucursales = _sucursales.ListarTodos().ToList(),
+                ConfiguracionesBackup = _configuracionesBackup.ListarTodos().ToList(),
+                ReportesGuardados = _reportesGuardados.ListarTodos().ToList()
             };
 
             string? directorio = Path.GetDirectoryName(_archivo);
@@ -151,6 +155,7 @@ public sealed class UnidadDeTrabajoMemoria : IUnitOfWork
                 _movimientosStock.Cargar(datos.MovimientosStock ?? new());
                 _movimientosCuenta.Cargar(datos.MovimientosCuenta ?? new());
                 _usuarios.Cargar(datos.Usuarios ?? new());
+                _empresas.Cargar(datos.Empresas ?? new());
                 _empresa.Cargar(datos.Empresa ?? new());
                 _auditoria.Cargar(datos.Auditoria ?? new());
                 _comprobantesFE.Cargar(datos.ComprobantesFE ?? new());
@@ -168,6 +173,12 @@ public sealed class UnidadDeTrabajoMemoria : IUnitOfWork
                 _reportesGuardados.Cargar(datos.ReportesGuardados ?? new());
             }
         }
+
+        if (!_empresas.Listar().Any(e => e.Id == ContextoEmpresa.Principal))
+            _empresas.Cargar(new[]
+            {
+                new Empresa { Id = ContextoEmpresa.Principal, Nombre = "Empresa principal", Activa = true }
+            });
 
         if (!_depositos.Listar().Any())
             _depositos.Agregar(new Deposito { Codigo = "PRINCIPAL", Nombre = "Depósito principal" });
@@ -208,6 +219,7 @@ public sealed class UnidadDeTrabajoMemoria : IUnitOfWork
         public List<MovimientoStock> MovimientosStock { get; set; } = new();
         public List<MovimientoCuenta> MovimientosCuenta { get; set; } = new();
         public List<Usuario> Usuarios { get; set; } = new();
+        public List<Empresa> Empresas { get; set; } = new();
         public List<EmpresaConfig> Empresa { get; set; } = new();
         public List<Auditoria> Auditoria { get; set; } = new();
         public List<ComprobanteElectronico> ComprobantesFE { get; set; } = new();

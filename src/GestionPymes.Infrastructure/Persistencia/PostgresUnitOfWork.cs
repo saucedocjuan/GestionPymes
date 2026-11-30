@@ -187,6 +187,19 @@ public sealed class PostgresUnitOfWork : IUnitOfWork, IDisposable
                 c.Parameters.AddWithValue("@ultimo_intento_fallido", (object?)e.UltimoIntentoFallido ?? DBNull.Value);
             });
 
+        Empresas = new RepositorioSql<Empresa>(_conexion, Tx, "empresas",
+            new[] { "nombre", "activa" },
+            l => new Empresa
+            {
+                Id = l.Entero("id"), Nombre = l.Texto("nombre"), Activa = l.Booleano("activa")
+            },
+            (c, e) =>
+            {
+                c.Parameters.AddWithValue("@nombre", e.Nombre);
+                c.Parameters.AddWithValue("@activa", e.Activa);
+            },
+            porEmpresa: false);
+
         Empresa = new RepositorioSql<EmpresaConfig>(_conexion, Tx, "empresa_config",
             new[] { "nombre", "cuit", "direccion", "telefono", "email", "simbolo_moneda", "alicuota_iva",
                 "punto_venta", "cuenta_ventas", "cuenta_compras", "cuenta_iva", "cuenta_caja",
@@ -480,6 +493,7 @@ public sealed class PostgresUnitOfWork : IUnitOfWork, IDisposable
     public IRepository<MovimientoStock> MovimientosStock { get; }
     public IRepository<MovimientoCuenta> MovimientosCuenta { get; }
     public IRepository<Usuario> Usuarios { get; }
+    public IRepository<Empresa> Empresas { get; }
     public IRepository<EmpresaConfig> Empresa { get; }
     public IRepository<Auditoria> Auditoria { get; }
     public IRepository<ComprobanteElectronico> ComprobantesFE { get; }

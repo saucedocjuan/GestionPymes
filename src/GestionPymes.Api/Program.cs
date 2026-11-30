@@ -104,8 +104,9 @@ app.Use(async (context, next) =>
     await next();
 });
 
-app.MapGet("/api/sync/pull", (string? sucursal, string? desde, string? tipo) =>
+app.MapGet("/api/sync/pull", (HttpContext solicitud, string? sucursal, string? desde, string? tipo) =>
 {
+    ContextoEmpresa.Id = EmpresaDeLaPeticion(solicitud, null);
     var cadena = Environment.GetEnvironmentVariable("GESTIONPYMES_DB");
     if (string.IsNullOrWhiteSpace(cadena)) return SinBase();
 
@@ -177,6 +178,7 @@ app.MapPost("/api/sync/push", async (HttpContext context) =>
     if (payload == null)
         return Results.BadRequest(new { error = "El cuerpo de la petición está vacío." });
 
+    ContextoEmpresa.Id = payload.EmpresaId;
     PostgresUnitOfWork? uow = null;
     try
     {
@@ -219,6 +221,15 @@ static IResult ErrorServidor(string titulo) => Results.Problem(
     statusCode: StatusCodes.Status500InternalServerError,
     title: titulo,
     detail: "Error interno. Consulte los logs del servidor.");
+
+/// <summary>MULTI-01: la API usa X-Empresa-Id (o ?empresa=) y por defecto la empresa 1.</summary>
+static int EmpresaDeLaPeticion(HttpContext solicitud, int? cuerpo)
+{
+    if (cuerpo is > 0) return cuerpo.Value;
+    string? crudo = solicitud.Request.Headers["X-Empresa-Id"].ToString();
+    if (string.IsNullOrWhiteSpace(crudo)) crudo = solicitud.Request.Query["empresa"];
+    return int.TryParse(crudo, out int id) && id > 0 ? id : ContextoEmpresa.Principal;
+}
 
 /// <summary>
 /// Los tipos soportados (clientes, proveedores, productos) no tienen campo de fecha,

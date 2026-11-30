@@ -26,6 +26,7 @@ public sealed class ServiciosApp
     public UsuarioService Usuarios { get; }
     public AuditoriaService Auditoria { get; }
     public ConfiguracionService Configuracion { get; }
+    public EmpresaService Empresas { get; }
     public FacturacionElectronicaService Electronica { get; }
     public ContabilidadService Contabilidad { get; }
     public TesoreriaService Tesoreria { get; }
@@ -53,6 +54,7 @@ public sealed class ServiciosApp
         Auditoria = new AuditoriaService(uow, sesion, reloj);
         Configuracion = new ConfiguracionService(uow, sesion, reloj);
         Permisos.ConfigurarModulosActivos(Configuracion.LeerModulosActivos());
+        Empresas = new EmpresaService(uow, sesion, reloj);
 
         var simulado = new FacturadorSimulado();
         var real = new AfipWsfeFacturador();

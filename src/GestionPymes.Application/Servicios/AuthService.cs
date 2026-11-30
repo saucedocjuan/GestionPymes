@@ -1,5 +1,6 @@
 using GestionPymes.Application.Abstractions;
 using GestionPymes.Domain;
+using GestionPymes.Domain.Common;
 using GestionPymes.Domain.Entities;
 using GestionPymes.Domain.Repositories;
 
@@ -90,7 +91,11 @@ public sealed class AuthService : ServicioBase
         return Result<UsuarioDto>.Fallo(MensajeGenerico);
     }
 
-    public void Cerrar() => _sesion.Cerrar();
+    public void Cerrar()
+    {
+        _sesion.Cerrar();
+        ContextoEmpresa.Restablecer();
+    }
 }
 
 /// <summary>Estado de sesión compartido entre la capa de aplicación y la UI.</summary>
@@ -102,6 +107,7 @@ public sealed class SesionActual : ICurrentUser
     public int Id => _usuario?.Id ?? 0;
     public string Nombre => _usuario?.Nombre ?? string.Empty;
     public Rol Rol => _usuario?.Rol ?? Rol.Consulta;
+    public int EmpresaId => ContextoEmpresa.Id;
     public bool DebeCambiarPassword => _usuario?.DebeCambiarPassword ?? false;
     public Usuario? Usuario => _usuario;
 

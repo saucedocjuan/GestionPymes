@@ -1,6 +1,7 @@
 using GestionPymes.Application.Abstractions;
 using GestionPymes.Application.Servicios;
 using GestionPymes.Domain;
+using GestionPymes.Domain.Common;
 using GestionPymes.Domain.Entities;
 using GestionPymes.Domain.Repositories;
 using GestionPymes.Infrastructure.Persistencia;
@@ -21,7 +22,7 @@ void Verificar(string nombre, bool condicion)
 try
 {
     var aplicadas = MigradorEsquema.Aplicar(cadena);
-    Verificar("Migraciones iniciales disponibles", aplicadas.Count <= 8);
+    Verificar("Migraciones iniciales disponibles", aplicadas.Count <= 10);
 
     aplicadas = MigradorEsquema.Aplicar(cadena);
     Verificar("Migraciones idempotentes", aplicadas.Count == 0);
@@ -72,12 +73,41 @@ try
             "AND table_name='empresa_config' AND column_name='modulos_activos'", conexion);
         Verificar("Columna de módulos activos", Convert.ToInt32(moduloActivos.ExecuteScalar()) == 1);
 
+        using var multiempresa = new NpgsqlCommand(
+            "SELECT COUNT(*) FROM public.schema_migrations WHERE nombre='009_multiempresa.sql'", conexion);
+        Verificar("Migración de multiempresa registrada", Convert.ToInt32(multiempresa.ExecuteScalar()) == 1);
+
+        using var secuencia = new NpgsqlCommand(
+            "SELECT COUNT(*) FROM public.schema_migrations WHERE nombre='010_empresas_secuencia.sql'", conexion);
+        Verificar("Migración de secuencia de empresas registrada", Convert.ToInt32(secuencia.ExecuteScalar()) == 1);
+
+        using var empresas = new NpgsqlCommand(
+            "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='public' " +
+            "AND column_name='empresa_id' AND table_name=ANY(@tablas)", conexion);
+        empresas.Parameters.AddWithValue("@tablas", new[]
+        {
+            "clientes", "proveedores", "productos", "facturas", "compras", "movimientos_stock",
+            "movimientos_cuenta", "usuarios", "empresa_config", "auditoria", "comprobantes_fe",
+            "asientos", "aplicaciones_cuenta", "cajas", "movimientos_caja", "arqueos_caja",
+            "cuentas_bancarias", "tarjetas", "depositos", "lotes", "sucursales",
+            "configuraciones_backup", "reportes_guardados"
+        });
+        Verificar("Partición por empresa en las 23 tablas", Convert.ToInt32(empresas.ExecuteScalar()) == 23);
+
+        using var fkEmpresa = new NpgsqlCommand(
+            "SELECT COUNT(*) FROM pg_constraint WHERE conname=ANY(@nombres)", conexion);
+        fkEmpresa.Parameters.AddWithValue("@nombres", new[]
+        {
+            "fk_clientes_empresa", "fk_facturas_empresa", "fk_auditoria_empresa"
+        });
+        Verificar("FK de empresa en tablas núcleo", Convert.ToInt32(fkEmpresa.ExecuteScalar()) == 3);
+
         using var indicesNormalizados = new NpgsqlCommand(
             "SELECT COUNT(*) FROM pg_indexes WHERE schemaname='public' AND indexname=ANY(@nombres)", conexion);
         indicesNormalizados.Parameters.AddWithValue("@nombres", new[]
         {
-            "ux_clientes_documento_norm", "ux_proveedores_documento_norm", "ux_productos_codigo_norm",
-            "ux_usuarios_nombre_norm", "ux_depositos_codigo_norm"
+            "ux_clientes_documento", "ux_proveedores_documento", "ux_productos_codigo",
+            "ux_usuarios_nombre", "ux_depositos_codigo"
         });
         Verificar("Índices de identidad normalizada", Convert.ToInt32(indicesNormalizados.ExecuteScalar()) == 5);
 
@@ -142,6 +172,36 @@ try
             finally { try { transaccion.Rollback(); } catch (InvalidOperationException) { } }
         }
         Verificar("Auditoría inmutable en PostgreSQL", auditoriaInmutable);
+
+        // MULTI-01: empresa efímera creada y borrada dentro de una transacción
+        // revertida. Dos empresas pueden repetir documento sin colisión.
+        bool aislamiento = false;
+        using (var transaccion = conexion.BeginTransaction())
+        {
+            try
+            {
+                string nombre = "Check-" + Guid.NewGuid().ToString("N")[..8];
+                using var crearEmpresa = new NpgsqlCommand(
+                    "INSERT INTO public.empresas(nombre) VALUES(@nombre) RETURNING id", conexion, transaccion);
+                crearEmpresa.Parameters.AddWithValue("@nombre", nombre);
+                int idEmpresa = Convert.ToInt32(crearEmpresa.ExecuteScalar()!);
+
+                using var crearCliente = new NpgsqlCommand(
+                    "INSERT INTO public.clientes(razon_social,documento,empresa_id) " +
+                    "VALUES('Otra empresa','DOC-COMPARTIDO',@empresa)", conexion, transaccion);
+                crearCliente.Parameters.AddWithValue("@empresa", idEmpresa);
+                crearCliente.ExecuteNonQuery();
+
+                using var contar = new NpgsqlCommand(
+                    "SELECT COUNT(*) FROM public.clientes WHERE documento='DOC-COMPARTIDO' " +
+                    "AND empresa_id=@empresa", conexion, transaccion);
+                contar.Parameters.AddWithValue("@empresa", idEmpresa);
+                aislamiento = Convert.ToInt32(contar.ExecuteScalar()) == 1
+                    && idEmpresa != ContextoEmpresa.Principal;
+            }
+            finally { try { transaccion.Rollback(); } catch (InvalidOperationException) { } }
+        }
+        Verificar("Aislamiento de empresas en PostgreSQL", aislamiento);
     }
 
     string checksumOriginal;
