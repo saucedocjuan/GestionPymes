@@ -1,3 +1,4 @@
+using System.Text.Json;
 using GestionPymes.Domain;
 using GestionPymes.Domain.Entities;
 using GestionPymes.Domain.Repositories;
@@ -91,6 +92,46 @@ public sealed class PostgresUnitOfWork : IUnitOfWork, IDisposable
             EscribirFactura,
             SincronizarItemsFactura,
             CargarItemsFactura);
+
+        // Los ítems se guardan como JSON: nunca se consultan por separado y
+        // evitan un segundo repositorio con sincronización de filas.
+        Documentos = new RepositorioSql<DocumentoComercial>(_conexion, Tx, "documentos_comerciales",
+            new[] { "tipo", "numero", "fecha", "vencimiento", "cliente_id", "cliente_nombre", "estado",
+                "origen_id", "factura_id", "subtotal", "descuento", "total_iva", "total",
+                "condicion_pago", "forma_pago", "observaciones", "items_json" },
+            l => new DocumentoComercial
+            {
+                Id = l.Entero("id"), Tipo = Enum.Parse<TipoDocumento>(l.Texto("tipo")),
+                Numero = l.Texto("numero"), Fecha = l.Fecha("fecha"), Vencimiento = l.FechaNula("vencimiento"),
+                ClienteId = l.Entero("cliente_id"), ClienteNombre = l.Texto("cliente_nombre"),
+                Estado = Enum.Parse<EstadoDocumento>(l.Texto("estado")),
+                OrigenId = l.EnteroNulo("origen_id"), FacturaId = l.EnteroNulo("factura_id"),
+                Subtotal = l.Numero("subtotal"), Descuento = l.Numero("descuento"),
+                TotalIva = l.Numero("total_iva"), Total = l.Numero("total"),
+                CondicionPago = l.Texto("condicion_pago"), FormaPago = l.Texto("forma_pago"),
+                Observaciones = l.Texto("observaciones"),
+                Items = JsonSerializer.Deserialize<List<DocumentoItem>>(l.Texto("items_json")) ?? new()
+            },
+            (c, e) =>
+            {
+                c.Parameters.AddWithValue("@tipo", e.Tipo.ToString());
+                c.Parameters.AddWithValue("@numero", e.Numero);
+                c.Parameters.AddWithValue("@fecha", e.Fecha.Date);
+                c.Parameters.AddWithValue("@vencimiento", (object?)e.Vencimiento ?? DBNull.Value);
+                c.Parameters.AddWithValue("@cliente_id", e.ClienteId);
+                c.Parameters.AddWithValue("@cliente_nombre", e.ClienteNombre);
+                c.Parameters.AddWithValue("@estado", e.Estado.ToString());
+                c.Parameters.AddWithValue("@origen_id", (object?)e.OrigenId ?? DBNull.Value);
+                c.Parameters.AddWithValue("@factura_id", (object?)e.FacturaId ?? DBNull.Value);
+                c.Parameters.AddWithValue("@subtotal", e.Subtotal);
+                c.Parameters.AddWithValue("@descuento", e.Descuento);
+                c.Parameters.AddWithValue("@total_iva", e.TotalIva);
+                c.Parameters.AddWithValue("@total", e.Total);
+                c.Parameters.AddWithValue("@condicion_pago", e.CondicionPago);
+                c.Parameters.AddWithValue("@forma_pago", e.FormaPago);
+                c.Parameters.AddWithValue("@observaciones", e.Observaciones);
+                c.Parameters.AddWithValue("@items_json", JsonSerializer.Serialize(e.Items));
+            });
 
         Compras = new RepositorioSql<Compra>(_conexion, Tx, "compras",
             new[] { "numero", "fecha", "proveedor_id", "proveedor_nombre", "subtotal", "total_iva",
@@ -492,6 +533,7 @@ public sealed class PostgresUnitOfWork : IUnitOfWork, IDisposable
     public IRepository<Proveedor> Proveedores { get; }
     public IRepository<Producto> Productos { get; }
     public IRepository<Factura> Facturas { get; }
+    public IRepository<DocumentoComercial> Documentos { get; }
     public IRepository<Compra> Compras { get; }
     public IRepository<MovimientoStock> MovimientosStock { get; }
     public IRepository<MovimientoCuenta> MovimientosCuenta { get; }

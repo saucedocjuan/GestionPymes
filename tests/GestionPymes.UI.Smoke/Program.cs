@@ -269,6 +269,64 @@ try
         {
             try { File.Delete(rutaFacturaPdf); } catch (IOException) { }
         }
+
+        using (var cerradorDocumentos = new CerradorMensajes("Documentos"))
+        {
+            using (var editorDocumento = new DocumentoEditor(app))
+            {
+                editorDocumento.Show();
+                ((ComboBox)Campo(editorDocumento, "_cliente")).SelectedIndex = 0;
+                ((ComboBox)Campo(editorDocumento, "_producto")).SelectedIndex = 0;
+                ((NumericUpDown)Campo(editorDocumento, "_cantidad")).Value = 3m;
+                ((NumericUpDown)Campo(editorDocumento, "_precio")).Value = 60m;
+                ((NumericUpDown)Campo(editorDocumento, "_iva")).Value = 21m;
+                var agregarItem = boton(editorDocumento, "Agregar ítem");
+                agregarItem.CreateControl();
+                agregarItem.PerformClick();
+                boton(editorDocumento, "Guardar documento").PerformClick();
+            }
+            var presupuestoUi = app.Documentos.Listar(TipoDocumento.Presupuesto).FirstOrDefault();
+            Verificar("E2E presupuesto creado desde DocumentoEditor", presupuestoUi != null);
+            if (presupuestoUi == null) return;
+
+            using var contenedorDocumentos = new Form { Size = new Size(1000, 700) };
+            contenedorDocumentos.Show();
+            using var documentosUi = new DocumentosControl(app);
+            contenedorDocumentos.Controls.Add(documentosUi);
+            documentosUi.CreateControl();
+            contenedorDocumentos.PerformLayout();
+            documentosUi.PerformLayout();
+            Application.DoEvents();
+
+            var grillaDocumentos = (DataGridView)Campo(documentosUi, "_grilla");
+            void SeleccionarDocumento(int id)
+            {
+                var fila = grillaDocumentos.Rows.Cast<DataGridViewRow>()
+                    .FirstOrDefault(r => r.Cells["Id"].Value is int valor && valor == id);
+                if (fila != null) grillaDocumentos.CurrentCell = fila.Cells["Id"];
+                Application.DoEvents();
+            }
+
+            SeleccionarDocumento(presupuestoUi.Id);
+            boton(documentosUi, "Aceptar presupuesto").PerformClick();
+            var pedidoUi = app.Documentos.Listar(TipoDocumento.Pedido).LastOrDefault();
+            Verificar("E2E pedido generado desde DocumentosControl", pedidoUi != null
+                && pedidoUi.OrigenId == presupuestoUi.Id);
+            if (pedidoUi == null) return;
+
+            SeleccionarDocumento(pedidoUi.Id);
+            boton(documentosUi, "Facturar pedido").PerformClick();
+            var pedidoFacturado = app.UoW.Documentos.Obtener(pedidoUi.Id);
+            Verificar("E2E pedido facturado desde DocumentosControl",
+                pedidoFacturado?.Estado == EstadoDocumento.Facturado && pedidoFacturado.FacturaId.HasValue);
+
+            SeleccionarDocumento(pedidoUi.Id);
+            boton(documentosUi, "Generar remito").PerformClick();
+            var remitosUi = app.Documentos.Listar(TipoDocumento.Remito);
+            Verificar("E2E remito generado sin descontar stock dos veces",
+                remitosUi.Count == 1 && remitosUi[0].FacturaId == pedidoFacturado?.FacturaId
+                && app.Productos.Obtener(producto.Id)!.Stock == 7m);
+        }
     });
     hilo.SetApartmentState(ApartmentState.STA);
     hilo.Start();

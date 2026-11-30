@@ -35,6 +35,7 @@ public sealed class FormPrincipal : Form
         AgregarMenu(menu, "Inventario", Modulo.Inventario, () => new InventarioControl(_app));
         menu.Items.Add(new ToolStripSeparator());
         AgregarMenu(menu, "Facturación", Modulo.Facturacion, () => new FacturasControl(_app));
+        AgregarMenu(menu, "Documentos", Modulo.Facturacion, () => new DocumentosControl(_app));
         AgregarMenu(menu, "Compras", Modulo.Compras, () => new ComprasControl(_app));
         AgregarMenu(menu, "Cuentas", Modulo.Cuentas, () => new CuentasControl(_app));
         AgregarMenu(menu, "Reportes", Modulo.Reportes, () => new ReportesControl(_app));

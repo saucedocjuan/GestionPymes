@@ -22,7 +22,7 @@ void Verificar(string nombre, bool condicion)
 try
 {
     var aplicadas = MigradorEsquema.Aplicar(cadena);
-    Verificar("Migraciones iniciales disponibles", aplicadas.Count <= 11);
+    Verificar("Migraciones iniciales disponibles", aplicadas.Count <= 12);
 
     aplicadas = MigradorEsquema.Aplicar(cadena);
     Verificar("Migraciones idempotentes", aplicadas.Count == 0);
@@ -91,6 +91,20 @@ try
             + "OR (table_name='comprobantes_fe' AND column_name='letra'))", conexion);
         Verificar("Columnas de letra y condición de pago", Convert.ToInt32(columnasFacturacion.ExecuteScalar()) == 3);
 
+        using var ola1Documentos = new NpgsqlCommand(
+            "SELECT COUNT(*) FROM public.schema_migrations WHERE nombre='012_documentos_comerciales.sql'", conexion);
+        Verificar("Migración de documentos comerciales registrada",
+            Convert.ToInt32(ola1Documentos.ExecuteScalar()) == 1);
+
+        using var columnasDocumentos = new NpgsqlCommand(
+            "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='public' "
+            + "AND table_name='documentos_comerciales' AND column_name=ANY(@columnas)", conexion);
+        columnasDocumentos.Parameters.AddWithValue("@columnas", new[]
+        {
+            "tipo", "numero", "estado", "origen_id", "factura_id", "items_json", "empresa_id"
+        });
+        Verificar("Columnas del ciclo de ventas", Convert.ToInt32(columnasDocumentos.ExecuteScalar()) == 7);
+
         using var empresas = new NpgsqlCommand(
             "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='public' " +
             "AND column_name='empresa_id' AND table_name=ANY(@tablas)", conexion);
@@ -100,9 +114,9 @@ try
             "movimientos_cuenta", "usuarios", "empresa_config", "auditoria", "comprobantes_fe",
             "asientos", "aplicaciones_cuenta", "cajas", "movimientos_caja", "arqueos_caja",
             "cuentas_bancarias", "tarjetas", "depositos", "lotes", "sucursales",
-            "configuraciones_backup", "reportes_guardados"
+            "configuraciones_backup", "reportes_guardados", "documentos_comerciales"
         });
-        Verificar("Partición por empresa en las 23 tablas", Convert.ToInt32(empresas.ExecuteScalar()) == 23);
+        Verificar("Partición por empresa en las 24 tablas", Convert.ToInt32(empresas.ExecuteScalar()) == 24);
 
         using var fkEmpresa = new NpgsqlCommand(
             "SELECT COUNT(*) FROM pg_constraint WHERE conname=ANY(@nombres)", conexion);

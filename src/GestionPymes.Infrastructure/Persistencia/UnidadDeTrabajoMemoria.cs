@@ -21,6 +21,7 @@ public sealed class UnidadDeTrabajoMemoria : IUnitOfWork
     private readonly MemoryRepository<Proveedor> _proveedores = new(porEmpresa: true);
     private readonly MemoryRepository<Producto> _productos = new(porEmpresa: true);
     private readonly MemoryRepository<Factura> _facturas = new(porEmpresa: true);
+    private readonly MemoryRepository<DocumentoComercial> _documentos = new(porEmpresa: true);
     private readonly MemoryRepository<Compra> _compras = new(porEmpresa: true);
     private readonly MemoryRepository<MovimientoStock> _movimientosStock = new(porEmpresa: true);
     private readonly MemoryRepository<MovimientoCuenta> _movimientosCuenta = new(porEmpresa: true);
@@ -47,6 +48,7 @@ public sealed class UnidadDeTrabajoMemoria : IUnitOfWork
     public IRepository<Proveedor> Proveedores => _proveedores;
     public IRepository<Producto> Productos => _productos;
     public IRepository<Factura> Facturas => _facturas;
+    public IRepository<DocumentoComercial> Documentos => _documentos;
     public IRepository<Compra> Compras => _compras;
     public IRepository<MovimientoStock> MovimientosStock => _movimientosStock;
     public IRepository<MovimientoCuenta> MovimientosCuenta => _movimientosCuenta;
@@ -92,6 +94,7 @@ public sealed class UnidadDeTrabajoMemoria : IUnitOfWork
                 Proveedores = _proveedores.ListarTodos().ToList(),
                 Productos = _productos.ListarTodos().ToList(),
                 Facturas = _facturas.ListarTodos().ToList(),
+                Documentos = _documentos.ListarTodos().ToList(),
                 Compras = _compras.ListarTodos().ToList(),
                 MovimientosStock = _movimientosStock.ListarTodos().ToList(),
                 MovimientosCuenta = _movimientosCuenta.ListarTodos().ToList(),
@@ -151,6 +154,7 @@ public sealed class UnidadDeTrabajoMemoria : IUnitOfWork
                 _proveedores.Cargar(datos.Proveedores ?? new());
                 _productos.Cargar(datos.Productos ?? new());
                 _facturas.Cargar(datos.Facturas ?? new());
+                _documentos.Cargar(datos.Documentos ?? new());
                 _compras.Cargar(datos.Compras ?? new());
                 _movimientosStock.Cargar(datos.MovimientosStock ?? new());
                 _movimientosCuenta.Cargar(datos.MovimientosCuenta ?? new());
@@ -215,6 +219,7 @@ public sealed class UnidadDeTrabajoMemoria : IUnitOfWork
         public List<Proveedor> Proveedores { get; set; } = new();
         public List<Producto> Productos { get; set; } = new();
         public List<Factura> Facturas { get; set; } = new();
+        public List<DocumentoComercial> Documentos { get; set; } = new();
         public List<Compra> Compras { get; set; } = new();
         public List<MovimientoStock> MovimientosStock { get; set; } = new();
         public List<MovimientoCuenta> MovimientosCuenta { get; set; } = new();

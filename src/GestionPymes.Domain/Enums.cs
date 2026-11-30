@@ -90,6 +90,24 @@ public enum LetraComprobante
     C
 }
 
+/// <summary>Documentos del ciclo de ventas. Un mismo repositorio conserva la trazabilidad.</summary>
+public enum TipoDocumento
+{
+    Presupuesto,
+    Pedido,
+    Remito
+}
+
+public enum EstadoDocumento
+{
+    Vigente,
+    Aceptado,
+    Rechazado,
+    Pendiente,
+    Facturado,
+    Anulado
+}
+
 public enum MedioPago
 {
     Efectivo,

@@ -8,6 +8,7 @@ public interface IUnitOfWork
     IRepository<Proveedor> Proveedores { get; }
     IRepository<Producto> Productos { get; }
     IRepository<Factura> Facturas { get; }
+    IRepository<DocumentoComercial> Documentos { get; }
     IRepository<Compra> Compras { get; }
     IRepository<MovimientoStock> MovimientosStock { get; }
     IRepository<MovimientoCuenta> MovimientosCuenta { get; }

@@ -20,6 +20,7 @@ public sealed class ServiciosApp
     public ProductoService Productos { get; }
     public InventarioService Inventario { get; }
     public FacturaService Facturas { get; }
+    public DocumentosService Documentos { get; }
     public CompraService Compras { get; }
     public CuentaService Cuentas { get; }
     public ReportesService Reportes { get; }
@@ -50,6 +51,7 @@ public sealed class ServiciosApp
         Inventario = new InventarioService(uow, sesion, reloj);
         Contabilidad = new ContabilidadService(uow, sesion, reloj);
         Facturas = new FacturaService(uow, sesion, reloj, Contabilidad);
+        Documentos = new DocumentosService(uow, sesion, reloj, Facturas);
         Compras = new CompraService(uow, sesion, reloj, Contabilidad);
         Cuentas = new CuentaService(uow, sesion, reloj);
         Reportes = new ReportesService(uow, sesion, reloj);

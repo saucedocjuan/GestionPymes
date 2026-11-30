@@ -1,0 +1,49 @@
+EVIDENCIA OLA 1 - FACTURACION A/B/C Y CICLO DE VENTAS
+Fecha: 2026-11-30
+Repo: https://github.com/saucedocjuan/GestionPymes
+Base: PostgreSQL aislada 127.0.0.1:55432 (cadena de conexion NO incluida)
+
+Comandos (desde la raiz del repositorio):
+  dotnet build GestionPymes.slnx -c Release --nologo
+  dotnet test GestionPymes.slnx -c Release --no-build --nologo
+  dotnet run --project tests/GestionPymes.UI.Smoke -c Release --no-build
+  dotnet run --project tests/GestionPymes.DB.Check -c Release --no-build
+
+BUILD
+  Compilacion correcta.
+  0 Advertencia(s)
+  0 Errores
+
+TESTS UNITARIOS
+  Correctas! - Con error: 0, Superado: 75, Omitido: 0, Total: 75
+  Incluye FacturacionOla1Tests y DocumentosComercialesTests (5 nuevos tests).
+
+SMOKE UI ( extracto )
+  PASS  E2E factura electronica con letra y QR imprimible
+  PASS  E2E PDF de factura con letra y QR vectorial
+  PASS  E2E presupuesto creado desde DocumentoEditor
+  PASS  E2E pedido generado desde DocumentosControl
+  PASS  E2E pedido facturado desde DocumentosControl
+  PASS  E2E remito generado sin descontar stock dos veces
+  RESULTADO: OK
+
+CHECK DE BASE DE DATOS ( extracto )
+  PASS  Migraciones iniciales disponibles
+  PASS  Migracion de facturacion Ola 1 registrada
+  PASS  Columnas de letra y condicion de pago
+  PASS  Migracion de documentos comerciales registrada
+  PASS  Columnas del ciclo de ventas
+  PASS  Particion por empresa en las 24 tablas
+  PASS  Checksum rechaza migraciones modificadas
+  PASS  Alta de cliente en PostgreSQL
+  PASS  Factura con items e IVA en PostgreSQL
+  PASS  Stock descontado en PostgreSQL
+  PASS  Auditoria persistida
+  PASS  Datos de prueba limpiados
+  RESULTADO BD: OK
+
+NOTAS
+  - Migracion 011: columnas letra y condicion_pago en facturas; letra en comprobantes_fe.
+  - Migracion 012: tabla documentos_comerciales con empresa_id, items_json e indices.
+  - Ninguna migracion borra filas ni modifica numeros existentes.
+  - No se imprimieron passwords, claves ni cadenas de conexion.

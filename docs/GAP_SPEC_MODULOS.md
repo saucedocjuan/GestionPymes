@@ -12,11 +12,12 @@ de `src/`, migraciones SQL, tests y documentación. Estado verificado por archiv
 
 ## Resumen ejecutivo
 
-94 requisitos relevados: **24 OK (26%)**, **38 PARCIAL (40%)**, **32 NO (34%)**.
+94 requisitos relevados: **30 OK (32%)**, **35 PARCIAL (37%)**, **29 NO (31%)**.
 Es un conteo de ítems de la especificación, no de tests ni de líneas de código.
-Estado actualizado al cierre de la Ola 0: los siete bloqueantes transversales y las
-tareas adicionales de esa ola quedaron implementados y verificados; el detalle y los
-comandos de verificación están en `docs/OLA0_PROGRESO.md`.
+Estado actualizado al primer cierre de la Ola 1: letras A/B/C, QR impreso,
+condiciones de pago y el ciclo presupuesto → pedido → factura → remito quedaron
+implementados y verificados; el detalle está en `docs/OLA1_PROGRESO.md` y el de la
+base transversal en `docs/OLA0_PROGRESO.md`.
 
 La base transversal —la que el usuario marcó como "todo lo demás depende de esto"— pasó
 de 4 a 12 de 14 ítems completos. Siguen abiertos el borrado físico de algunos
@@ -67,7 +68,7 @@ Las brechas restantes son funcionales (Olas 1 a 3), no de infraestructura.
 | Backups (pg_dump/pg_restore, verificación, retención) | **OK** | `Infrastructure/Backup/RespaldadorPostgres.cs:30-86`; `BackupService.cs:27-46,116-161` | Dump `.partial`, cabecera `PGDMP`, `pg_restore --list`, restauración y retención de dumps propios. |
 | Backups **automáticos** | **OK** | `src/GestionPymes.Programador/Program.cs`; `docs/BACKUP_PROGRAMADO.md`; `Application/Servicios/BackupService.cs` | Job de consola para Task Scheduler/cron; respeta frecuencia y retención, funciona con la UI cerrada. El `Timer` de WinForms fue retirado. |
 | Restauración **probada** | **PARCIAL** | `FormRespaldos.cs:101-114`; `BackupService.cs:74-92`; `tests/DB.Check/Program.cs:327-343`; `.github/workflows/ci.yml:27-30` | La prueba real de dump/restore es condicional y manual; CI no la ejecuta. |
-| Multiempresa (una instalación, varias razones sociales) | **OK** | `Domain/Common/ContextoEmpresa.cs`; `Infrastructure/Migraciones/009_multiempresa.sql`; `UI/FormLogin.cs`; `UI/EmpresasControl.cs`; `tests/GestionPymes.Tests/MultiempresaTests.cs` | `empresa_id` en 23 tablas, contexto por sesión, selector en login y menú *Empresas*; migración no destructiva, datos previos en empresa 1. |
+| Multiempresa (una instalación, varias razones sociales) | **OK** | `Domain/Common/ContextoEmpresa.cs`; `Infrastructure/Migraciones/009_multiempresa.sql`; `UI/FormLogin.cs`; `UI/EmpresasControl.cs`; `tests/GestionPymes.Tests/MultiempresaTests.cs` | `empresa_id` en 24 tablas, contexto por sesión, selector en login y menú *Empresas*; migración no destructiva, datos previos en empresa 1. |
 | Búsqueda rápida en todas las pantallas | **OK** | `Application/Servicios/BusquedaGlobalService.cs`; `UI/BusquedaGlobalControl.cs`; `UI/FormPrincipal.cs` | Menú *Buscar*: clientes, proveedores, productos, facturas, compras, asientos y usuarios, filtrados por permiso y empresa. |
 | Exportar todo a Excel y PDF | **OK** | `Application/Servicios/ExportacionService.cs`; `UI/ExportacionControl.cs`; `UI/Impresion/XlsxSimple.cs`; `UI/Impresion/PdfSimple.cs` | Menú *Exportar* con 11 módulos, vista previa y salida CSV/XLSX/PDF; el permiso se comprueba por módulo de origen. |
 
@@ -77,17 +78,17 @@ Las brechas restantes son funcionales (Olas 1 a 3), no de infraestructura.
 
 | Requisito | Estado | Evidencia | Observación |
 |---|---|---|---|
-| Facturas A, B, C | **PARCIAL** | `Enums.cs:58-63`; `AfipWsfeFacturador.cs:270-276` | Sólo `Factura` genérica y `CbteTipo=1` (A); sin letra seleccionable ni B/C. |
+| Facturas A, B, C | **OK** | `Domain/Enums.cs`; `Domain/ReglasFacturacion.cs`; `Factura.cs:19`; `FacturacionElectronicaService.cs`; `AfipWsfeFacturador.cs`; `tests/GestionPymes.Tests/FacturacionOla1Tests.cs` | Letra derivada de `Cliente.CondicionIva` (RI→A, monotributo/no inscripto→B, consumidor final→C); códigos AFIP 1/6/11 y migración 011 aditiva. Numeración legacy `2026-0001` conservada. |
 | Notas de crédito y débito | **OK** | `FacturacionElectronicaService.cs:44-68`; `ElectronicaControl.cs:53-54` | Emisión con importe/motivo, IVA prorrateado y referencia al origen; AFIP usa tipos 2/3. |
 | CAE real vía AFIP WSFE | **PARCIAL** | `AfipWsfeFacturador.cs:84-89,217-231`; `ServiciosApp.cs:75-78` | Proveedor firmado WSAA/WSFEv1 existe, pero por defecto `ElectronicoActivo=false` y `ElectronicoModoSimulado=true`. |
 | CAE en modo simulado | **OK** | `FacturadorSimulado.cs:20-32` | CAE local con prefijo `SIM`, estado `Pendiente` y aviso de no validez ante AFIP. |
-| QR del comprobante | **PARCIAL** | `FacturacionElectronicaService.cs:90-108`; `ElectronicaControl.cs:154-179` | Se genera la URL y se copia al portapapeles; no se imprime en el comprobante. |
+| QR del comprobante | **OK** | `UI/Impresion/QrComprobante.cs`; `UI/Impresion/ImpresorFactura.cs`; `UI/Impresion/PdfSimple.cs`; `UI/FacturasControl.cs` | Matriz de módulos dibujada con rectángulos en PDF y con `Graphics` en impresión; sin imágenes binarias incrustadas. El QR se busca por `FacturaId`. |
 | Configuración del modo electrónico | **OK** | `EmpresaConfig.cs:20-22`; `ConfiguracionControl.cs:15-16,53-54,158-159`; `002_v3.sql:31-34` | Flag persistido, editable y usado para elegir proveedor. |
-| Remitos | **NO** | `IUnitOfWork.cs:7-29`; `001_inicial.sql:47,78` | Sin entidad, repositorio ni tabla. |
-| Presupuestos | **NO** | `FormPrincipal.cs:38-39`; `IUnitOfWork.cs:7-29` | Sin módulo ni modelo. |
-| Pedidos de venta convertibles en factura | **NO** | `FacturaService.cs:28-107` | Alta directa; sin documento previo. |
+| Remitos | **OK** | `Domain/Entities/DocumentoComercial.cs`; `Application/Servicios/DocumentosService.cs`; `Infrastructure/Migraciones/012_documentos_comerciales.sql`; `UI/DocumentosControl.cs` | Se generan desde una factura, copian sus ítems y no vuelven a descontar stock; idempotentes por `FacturaId`. |
+| Presupuestos | **OK** | `Domain/Entities/DocumentoComercial.cs`; `UI/DocumentoEditor.cs`; `UI/FormPrincipal.cs` | Alta con ítems, condición de pago y vencimiento; aceptar genera un pedido con `OrigenId` sin mover stock. |
+| Pedidos de venta convertibles en factura | **OK** | `Application/Servicios/DocumentosService.cs`; `tests/GestionPymes.Tests/DocumentosComercialesTests.cs` | `Facturar` delega en `FacturaService`: stock, cuenta, letra y asiento se registran una sola vez; bloquea la doble facturación. |
 | Venta de mostrador con lector y ticket | **NO** | `FacturaEditor.cs:48-55`; `ImpresorFactura.cs:25` | Selección manual por ComboBox e impresión A4 paginada. |
-| Condiciones de pago y vencimientos | **PARCIAL** | `Factura.cs:16-19`; `FacturaEditor.cs:34-39`; `CuentaService.cs:67-104,321-324` | `FormaPago` libre, vencimiento opcional/global; sin condiciones ni cuotas. |
+| Condiciones de pago y vencimientos | **OK** | `Domain/ReglasFacturacion.cs`; `Factura.cs:20`; `FacturaEditor.cs`; `FacturaService.cs:41-55`; `Infrastructure/Migraciones/011_facturacion_ola1.sql` | Catálogo Contado/30/60/90 días con `Vencimiento` calculado; una fecha explícita siempre gana. Sin cuotas parciales. |
 | Percepciones e impuestos configurables (IVA, IIBB) | **PARCIAL** | `Producto.cs:15`; `EmpresaConfig.cs:13`; `Factura.cs:13,34` | IVA configurable por empresa/producto/ítem; sin percepciones ni IIBB. |
 | Listas de precios y descuentos por cliente/rubro | **PARCIAL** | `Producto.cs:11-12`; `Factura.cs:32`; `Cliente.cs:5-13` | Precio único; descuento manual por ítem; cliente sin rubro ni listas. |
 | Vendedores y comisiones | **NO** | `Enums.cs:3-9`; `Factura.cs:5-21` | `Vendedor` es sólo rol de permisos; sin vendedor en comprobantes. |
