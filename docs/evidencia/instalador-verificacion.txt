@@ -55,3 +55,15 @@ el instalador ya no depende de scripts de PowerShell.
 ----------------------------
   - dotnet build GestionPymes.slnx -c Release: 0 advertencias, 0 errores.
   - dotnet test: 93/93 correctas.
+
+7. Versión portable (plan B para Defender)
+------------------------------------------
+Se generó GestionPymes-Portable-0.4.0.zip (110,9 MB) con la app completa y un
+"Iniciar GestionPymes.cmd". Prueba realizada:
+  - Se descomprimió en una carpeta vacía; no había pgsql-local.json.
+  - Al ejecutar el lanzador, detectó la ausencia de configuración, preparó el
+    clúster en el puerto libre 5434, creó la base y abrió GestionPymes.UI.exe.
+  - GestionPymes.DB.Check contra ese clúster: RESULTADO BD: OK.
+  - --detener: el servidor dejó de responder.
+  - La carpeta descomprimida se puede mover: los datos viven en
+    %LOCALAPPDATA%\GestionPymes\pgdata, no dentro del ZIP.

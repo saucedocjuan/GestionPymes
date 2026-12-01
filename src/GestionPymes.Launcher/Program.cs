@@ -38,9 +38,15 @@ internal static class Program
             }
             if (!File.Exists(archivoConfig))
             {
-                Error("La instalación está incompleta: falta pgsql-local.json. " +
-                    "Vuelva a ejecutar el instalador.");
-                return 1;
+                // Primera ejecución de una copia portable: se prepara la base local
+                // igual que lo hace el instalador.
+                if (Preparador.Ejecutar(baseDir) != 0 || !File.Exists(archivoConfig))
+                {
+                    Error("No se pudo preparar la base de datos local. Revise el archivo:\n" +
+                        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                            "GestionPymes", "instalacion.log"));
+                    return 1;
+                }
             }
 
             var local = JsonSerializer.Deserialize<ConfiguracionLocal>(

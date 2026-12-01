@@ -85,3 +85,21 @@ empezar de cero, desinstalar y eliminar esa carpeta manualmente.
 La prueba de instalación, arranque, verificación de la base y desinstalación en
 una carpeta aislada está registrada en
 `docs/evidencia/instalador-verificacion.txt`.
+
+## Versión portable (sin instalador)
+
+Si Windows Defender bloquea el `.exe` del instalador, se puede usar el paquete
+portable `GestionPymes-Portable-<versión>.zip`:
+
+1. Descomprimir el ZIP en una carpeta con permiso de escritura, por ejemplo
+   `C:\GestionPymes`.
+2. Ejecutar `Iniciar GestionPymes.cmd` (o `GestionPymes.Launcher.exe`).
+
+En la primera ejecución el lanzador prepara solo el clúster y la base, igual que
+el instalador, y escribe `pgsql-local.json` junto a los binarios. Los datos
+quedan en `%LOCALAPPDATA%\GestionPymes\pgdata` y la cadena cifrada en
+`%APPDATA%\GestionPymes\conexion.config`, así que la carpeta descomprimida se
+puede mover o reemplazar sin perder información.
+
+Para actualizar, reemplazar el contenido de la carpeta por el ZIP nuevo. Para
+detener la base: `GestionPymes.Launcher.exe --detener`.
