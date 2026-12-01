@@ -20,6 +20,9 @@
 Copia la publicación a `%LOCALAPPDATA%\Programs\GestionPymes` y crea un acceso
 directo en el escritorio.
 
+Para una PC que no tenga .NET ni PostgreSQL, usar el instalador autocontenido:
+ver [`INSTALADOR.md`](INSTALADOR.md).
+
 ## Configurar la base
 
 1. Inicie sesión con `admin` / `Admin1234!`. El sistema exige cambiar la clave.

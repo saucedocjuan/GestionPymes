@@ -1,0 +1,57 @@
+Verificación del instalador GestionPymes
+========================================
+
+Fecha: 2026-12-01
+Artefacto: instalador\dist\GestionPymes-Setup-0.4.0.exe (73,4 MB)
+Máquina: Windows x64, usuario sin privilegios elevados
+Objetivo: comprobar que el instalador funciona en una PC sin .NET ni PostgreSQL
+y que la desinstalación no pierde los datos.
+
+1. Compilación
+--------------
+preparar.ps1 publicó UI y lanzador autocontenidos (win-x64), copió PostgreSQL 16
+portátil (bin, lib, share) y compiló el script de Inno Setup 6.
+Resultado: "Successful compile", instalador generado en instalador\dist.
+
+2. Preparación directa del lanzador (sin PowerShell)
+----------------------------------------------------
+GestionPymes.Launcher.exe --preparar con GESTIONPYMES_PG_DATA y
+GESTIONPYMES_CONFIG_DIR aislados:
+  - initdb creó el clúster en el puerto libre 5433.
+  - PostgreSQL escuchó en 127.0.0.1:5433.
+  - Se creó la base gestionpymes.
+  - conexion.config se escribió y se descifró con DPAPI (CurrentUser) sin errores.
+  - GestionPymes.DB.Check: RESULTADO BD: OK.
+  - GestionPymes.Launcher.exe --detener: el servidor dejó de responder.
+
+3. Instalación silenciosa completa
+----------------------------------
+GestionPymes-Setup-0.4.0.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOICONS
+con /DIR y datos/configuración en una carpeta temporal:
+  - INSTALAR_EXIT=0
+  - Archivos esperados presentes: GestionPymes.UI.exe, GestionPymes.Launcher.exe,
+    pgsql\, pgsql-local.json.
+  - Puerto asignado: 5433; "aceptando conexiones".
+  - Migraciones y verificación: RESULTADO BD: OK.
+  - El lanzador abrió GestionPymes.UI.exe desde la carpeta instalada y terminó
+    con código 0; PostgreSQL quedó escuchando.
+
+4. Desinstalación
+-----------------
+unins000.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART:
+  - DESINSTALAR_EXIT=0
+  - La carpeta de la aplicación se eliminó por completo.
+  - El clúster de datos se conservó (no se borra pgdata).
+  - PostgreSQL dejó de escuchar en el puerto usado.
+
+5. Nota sobre antivirus
+-----------------------
+La primera versión de la postinstalación ejecutaba PowerShell con
+-ExecutionPolicy Bypass, y Avast suspendió el proceso. Se reemplazó por el
+lanzador en C# (GestionPymes.Launcher.exe --preparar / --detener), de modo que
+el instalador ya no depende de scripts de PowerShell.
+
+6. Regresión del repositorio
+----------------------------
+  - dotnet build GestionPymes.slnx -c Release: 0 advertencias, 0 errores.
+  - dotnet test: 93/93 correctas.

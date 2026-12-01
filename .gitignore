@@ -15,3 +15,5 @@ errores.log
 
 ## Herramientas temporales
 .pg-temp/
+instalador/_build/
+instalador/dist/
