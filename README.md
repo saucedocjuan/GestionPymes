@@ -3,6 +3,20 @@
 Aplicación de gestión para PYMEs en **WinForms .NET 8 + PostgreSQL**. Una sola
 aplicación soportada; la versión anterior y el ejecutable SQLite fueron eliminados.
 
+## Descargar e instalar
+
+Los paquetes listos para usar están en
+[Releases](https://github.com/saucedocjuan/GestionPymes/releases):
+
+- **Instalador** (`GestionPymes-Setup-*.exe`): se ejecuta y listo. No hace falta
+  instalar .NET ni PostgreSQL; el instalador trae todo y prepara la base local.
+- **Portable** (`GestionPymes-Portable-*.zip`): descomprimir y ejecutar
+  `Iniciar GestionPymes.cmd`. Útil si Windows Defender bloquea el instalador.
+
+Primer acceso: usuario `admin`, contraseña `Admin1234!` (la aplicación pide
+cambiarla). Guía completa en [`docs/INSTALADOR.md`](docs/INSTALADOR.md).
+
+
 ## Arquitectura
 
 ```
